@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <errno.h>
 
 #if defined(_WIN32) || defined(_WIN64)
 #  include <windows.h>
@@ -18,13 +19,49 @@
 #  include <termios.h>
 #endif
 
+/* Keep terminal state per terminal instance rather than in process-wide
+ * statics, so multiple instances can be enabled and restored independently. */
+typedef struct fossil_fi_terminal_platform_state {
+#if defined(_WIN32) || defined(_WIN64)
+    HANDLE input;
+    HANDLE output;
+    DWORD original_input_mode;
+    DWORD original_output_mode;
+    int input_mode_saved;
+    int output_mode_changed;
+#else
+    struct termios original_input_mode;
+    int input_mode_saved;
+#endif
+} fossil_fi_terminal_platform_state_t;
+
+static fossil_fi_terminal_platform_state_t *terminal_state(fossil_fi_terminal_t *this_term)
+{
+    return this_term ? (fossil_fi_terminal_platform_state_t *)this_term->platform : NULL;
+}
+
 int32_t fossil_fi_terminal_init(fossil_fi_terminal_t *this_term)
 {
     if (!this_term) return -1;
     memset(this_term, 0, sizeof(*this_term));
+    fossil_fi_terminal_platform_state_t *state =
+        (fossil_fi_terminal_platform_state_t *)calloc(1, sizeof(*state));
+    if (!state) return -1;
+    this_term->platform = state;
     this_term->cursor_visible = true;
     this_term->raw_mode = false;
     this_term->alt_screen = false;
+#if defined(_WIN32) || defined(_WIN64)
+    state->input = GetStdHandle(STD_INPUT_HANDLE);
+    state->output = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (state->output && state->output != INVALID_HANDLE_VALUE &&
+        GetConsoleMode(state->output, &state->original_output_mode)) {
+        DWORD vt_mode = state->original_output_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+        if (SetConsoleMode(state->output, vt_mode))
+            state->output_mode_changed =
+                (vt_mode != state->original_output_mode);
+    }
+#endif
     return fossil_fi_terminal_query_size(this_term);
 }
 
@@ -38,6 +75,18 @@ void fossil_fi_terminal_shutdown(fossil_fi_terminal_t *this_term)
     if (!this_term->cursor_visible)
         fossil_fi_terminal_set_cursor_visible(this_term, true);
 
+#if defined(_WIN32) || defined(_WIN64)
+    fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
+    if (state && state->output_mode_changed && state->output &&
+        state->output != INVALID_HANDLE_VALUE) {
+        DWORD current_mode;
+        if (GetConsoleMode(state->output, &current_mode)) {
+            current_mode = (current_mode & ~ENABLE_VIRTUAL_TERMINAL_PROCESSING) |
+                (state->original_output_mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+            SetConsoleMode(state->output, current_mode);
+        }
+    }
+#endif
     free(this_term->platform);
     this_term->platform = NULL;
 }
@@ -46,48 +95,44 @@ int32_t fossil_fi_terminal_set_raw(fossil_fi_terminal_t *this_term, bool enable)
 {
     if (!this_term) return -1;
 #if defined(_WIN32) || defined(_WIN64)
-    static DWORD original_input_mode;
-    static int saved = 0;
-    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-    if (input == INVALID_HANDLE_VALUE || input == NULL) return 0;
+    fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
+    if (!state || !state->input || state->input == INVALID_HANDLE_VALUE) return -1;
 
     if (enable && !this_term->raw_mode) {
-        if (!saved) {
-            if (!GetConsoleMode(input, &original_input_mode))
-                return 0;
-            saved = 1;
+        if (!state->input_mode_saved) {
+            if (!GetConsoleMode(state->input, &state->original_input_mode))
+                return -1;
+            state->input_mode_saved = 1;
         }
 
-        DWORD raw_mode = original_input_mode;
+        DWORD raw_mode = state->original_input_mode;
         raw_mode &= ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
-        if (!SetConsoleMode(input, raw_mode))
-            return 0;
+        raw_mode |= ENABLE_VIRTUAL_TERMINAL_INPUT;
+        if (!SetConsoleMode(state->input, raw_mode)) return -1;
         this_term->raw_mode = true;
-    } else if (!enable && this_term->raw_mode && saved) {
-        if (!SetConsoleMode(input, original_input_mode))
-            return 0;
+    } else if (!enable && this_term->raw_mode && state->input_mode_saved) {
+        if (!SetConsoleMode(state->input, state->original_input_mode)) return -1;
         this_term->raw_mode = false;
     }
 #else
-    static struct termios original;
-    static int saved = 0;
+    fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
+    if (!state) return -1;
     if (enable && !this_term->raw_mode) {
-        if (!saved) {
-            if (tcgetattr(STDIN_FILENO, &original) != 0)
-                return 0;
-            saved = 1;
+        if (!state->input_mode_saved) {
+            if (tcgetattr(STDIN_FILENO, &state->original_input_mode) != 0)
+                return -1;
+            state->input_mode_saved = 1;
         }
-        struct termios raw = original;
+        struct termios raw = state->original_input_mode;
         raw.c_lflag &= (tcflag_t)~(ICANON | ECHO | ISIG);
         raw.c_iflag &= (tcflag_t)~(IXON | ICRNL);
         raw.c_cc[VMIN]  = 0;
         raw.c_cc[VTIME] = 0;
-        if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0)
-            return 0;
+        if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) return -1;
         this_term->raw_mode = true;
-    } else if (!enable && this_term->raw_mode && saved) {
-        if (tcsetattr(STDIN_FILENO, TCSANOW, &original) != 0)
-            return 0;
+    } else if (!enable && this_term->raw_mode && state->input_mode_saved) {
+        if (tcsetattr(STDIN_FILENO, TCSANOW, &state->original_input_mode) != 0)
+            return -1;
         this_term->raw_mode = false;
     }
 #endif
@@ -98,10 +143,10 @@ int32_t fossil_fi_terminal_set_alt_screen(fossil_fi_terminal_t *this_term, bool 
 {
     if (!this_term) return -1;
     if (enable && !this_term->alt_screen) {
-        fossil_fi_terminal_puts(this_term, "\x1b[?1049h");
+        if (fossil_fi_terminal_puts(this_term, "\x1b[?1049h") != 0) return -1;
         this_term->alt_screen = true;
     } else if (!enable && this_term->alt_screen) {
-        fossil_fi_terminal_puts(this_term, "\x1b[?1049l");
+        if (fossil_fi_terminal_puts(this_term, "\x1b[?1049l") != 0) return -1;
         this_term->alt_screen = false;
     }
     return 0;
@@ -110,13 +155,15 @@ int32_t fossil_fi_terminal_set_alt_screen(fossil_fi_terminal_t *this_term, bool 
 void fossil_fi_terminal_set_cursor_visible(fossil_fi_terminal_t *this_term, bool visible)
 {
     if (!this_term) return;
-    fossil_fi_terminal_puts(this_term, visible ? "\x1b[?25h" : "\x1b[?25l");
-    this_term->cursor_visible = visible;
+    if (fossil_fi_terminal_puts(this_term, visible ? "\x1b[?25h" : "\x1b[?25l") == 0)
+        this_term->cursor_visible = visible;
 }
 
 void fossil_fi_terminal_move_cursor(fossil_fi_terminal_t *this_term, int row, int col)
 {
     if (!this_term) return;
+    if (row < 1) row = 1;
+    if (col < 1) col = 1;
     char buf[32];
     snprintf(buf, sizeof(buf), "\x1b[%d;%dH", row, col);
     fossil_fi_terminal_puts(this_term, buf);
@@ -137,13 +184,24 @@ int32_t fossil_fi_terminal_query_size(fossil_fi_terminal_t *this_term)
     return 0;
 #else
     struct winsize ws;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        this_term->cols = ws.ws_col;
-        this_term->rows = ws.ws_row;
-        return 0;
+    const int fds[] = { STDOUT_FILENO, STDERR_FILENO, STDIN_FILENO };
+    for (size_t i = 0; i < sizeof(fds) / sizeof(fds[0]); ++i) {
+        if (isatty(fds[i]) && ioctl(fds[i], TIOCGWINSZ, &ws) == 0 &&
+            ws.ws_col > 0 && ws.ws_row > 0) {
+            this_term->cols = ws.ws_col;
+            this_term->rows = ws.ws_row;
+            return 0;
+        }
     }
-    this_term->cols = 80;
-    this_term->rows = 24;
+    const char *columns = getenv("COLUMNS");
+    const char *lines = getenv("LINES");
+    char *end = NULL;
+    long cols = columns ? strtol(columns, &end, 10) : 0;
+    if (!columns || end == columns || *end != '\0' || cols < 1 || cols > 65535) cols = 80;
+    long rows = lines ? strtol(lines, &end, 10) : 0;
+    if (!lines || end == lines || *end != '\0' || rows < 1 || rows > 65535) rows = 24;
+    this_term->cols = (int)cols;
+    this_term->rows = (int)rows;
     return 0;
 #endif
 }
@@ -152,9 +210,14 @@ int32_t fossil_fi_terminal_write(fossil_fi_terminal_t *this_term, const char *da
 {
     if (!this_term) return -1;
     if (!data || len == 0) return 0;
-    size_t written = fwrite(data, 1, len, stdout);
-    fflush(stdout);
-    return (written == len) ? 0 : -1;
+    (void)errno;
+    size_t offset = 0;
+    while (offset < len) {
+        size_t written = fwrite(data + offset, 1, len - offset, stdout);
+        offset += written;
+        if (written == 0) return -1;
+    }
+    return fflush(stdout) == 0 ? 0 : -1;
 }
 
 int32_t fossil_fi_terminal_puts(fossil_fi_terminal_t *this_term, const char *str)
