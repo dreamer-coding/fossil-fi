@@ -53,6 +53,12 @@ int32_t fossil_fi_terminal_init(fossil_fi_terminal_t *this_term)
     this_term->raw_mode = false;
     this_term->alt_screen = false;
 #if defined(_WIN32) || defined(_WIN64)
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+#ifndef ENABLE_VIRTUAL_TERMINAL_INPUT
+#define ENABLE_VIRTUAL_TERMINAL_INPUT 0x0200
+#endif
     state->input = GetStdHandle(STD_INPUT_HANDLE);
     state->output = GetStdHandle(STD_OUTPUT_HANDLE);
     if (state->output && state->output != INVALID_HANDLE_VALUE &&
@@ -69,23 +75,25 @@ int32_t fossil_fi_terminal_init(fossil_fi_terminal_t *this_term)
 void fossil_fi_terminal_shutdown(fossil_fi_terminal_t *this_term)
 {
     if (!this_term) return;
-    if (this_term->alt_screen)
-        fossil_fi_terminal_set_alt_screen(this_term, false);
+
+    /* Restore terminal input first so cleanup escapes are emitted only after
+     * the terminal is back in normal/line-input mode.  This is required on
+     * both Windows consoles and POSIX terminals. */
     if (this_term->raw_mode)
         fossil_fi_terminal_set_raw(this_term, false);
+
     if (!this_term->cursor_visible)
         fossil_fi_terminal_set_cursor_visible(this_term, true);
+    if (this_term->alt_screen)
+        fossil_fi_terminal_set_alt_screen(this_term, false);
 
 #if defined(_WIN32) || defined(_WIN64)
     fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
     if (state && state->output_mode_changed && state->output &&
         state->output != INVALID_HANDLE_VALUE) {
-        DWORD current_mode;
-        if (GetConsoleMode(state->output, &current_mode)) {
-            current_mode = (current_mode & ~ENABLE_VIRTUAL_TERMINAL_PROCESSING) |
-                (state->original_output_mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-            SetConsoleMode(state->output, current_mode);
-        }
+        /* Restore the complete mode, rather than only toggling VT processing.
+         * This also avoids retaining an output-mode change after re-init. */
+        SetConsoleMode(state->output, state->original_output_mode);
     }
 #endif
     free(this_term->platform);
