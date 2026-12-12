@@ -45,8 +45,8 @@ FOSSIL_TEARDOWN(cpp_canvas_suite) {
 
 // Test: Canvas initialization binds drawing operations to its target screen.
 FOSSIL_TEST(cpp_test_canvas_init) {
-    fossil_fi_cell_t back[1] = {0};
-    fossil_fi_screen_t screen = {0};
+    fossil_fi_cell_t back[1] = {};
+    fossil_fi_screen_t screen = {};
     fossil::fi::Canvas canvas(&screen);
     fossil::fi::Style style;
 
@@ -62,8 +62,8 @@ FOSSIL_TEST(cpp_test_canvas_init) {
 
 // Test: Canvas put writes a codepoint and the requested style.
 FOSSIL_TEST(cpp_test_canvas_put) {
-    fossil_fi_cell_t back[4] = {0};
-    fossil_fi_screen_t screen = {0};
+    fossil_fi_cell_t back[4] = {};
+    fossil_fi_screen_t screen = {};
     fossil::fi::Canvas canvas(&screen);
     fossil::fi::Style style;
 
@@ -83,8 +83,8 @@ FOSSIL_TEST(cpp_test_canvas_put) {
 
 // Test: Horizontal and vertical lines draw their codepoint across the target.
 FOSSIL_TEST(cpp_test_canvas_lines) {
-    fossil_fi_cell_t back[9] = {0};
-    fossil_fi_screen_t screen = {0};
+    fossil_fi_cell_t back[9] = {};
+    fossil_fi_screen_t screen = {};
     fossil::fi::Canvas canvas(&screen);
     fossil::fi::Style style;
 
@@ -108,8 +108,8 @@ FOSSIL_TEST(cpp_test_canvas_lines) {
 
 // Test: Canvas rectangles support both outline and filled drawing.
 FOSSIL_TEST(cpp_test_canvas_rect) {
-    fossil_fi_cell_t back[16] = {0};
-    fossil_fi_screen_t screen = {0};
+    fossil_fi_cell_t back[16] = {};
+    fossil_fi_screen_t screen = {};
     fossil::fi::Canvas canvas(&screen);
     fossil::fi::Style style;
 
@@ -134,8 +134,8 @@ FOSSIL_TEST(cpp_test_canvas_rect) {
 
 // Test: Canvas text writes consecutive characters with the supplied style.
 FOSSIL_TEST(cpp_test_canvas_text) {
-    fossil_fi_cell_t back[3] = {0};
-    fossil_fi_screen_t screen = {0};
+    fossil_fi_cell_t back[3] = {};
+    fossil_fi_screen_t screen = {};
     fossil::fi::Canvas canvas(&screen);
     fossil::fi::Style style;
 
