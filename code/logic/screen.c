@@ -23,6 +23,37 @@ static int cells_equal(const fossil_fi_cell_t *a, const fossil_fi_cell_t *b)
     return memcmp(a, b, sizeof(*a)) == 0;
 }
 
+/* Encode one Unicode code point as UTF-8.  Invalid and surrogate values
+ * are emitted as U+FFFD rather than being allowed to corrupt the terminal. */
+static size_t utf8_encode(uint32_t codepoint, char output[4])
+{
+    if (codepoint == 0 || codepoint > 0x10FFFFu ||
+        (codepoint >= 0xD800u && codepoint <= 0xDFFFu))
+        codepoint = 0xFFFDu;
+
+    if (codepoint < 0x80u) {
+        output[0] = (char)codepoint;
+        return 1;
+    }
+    if (codepoint < 0x800u) {
+        output[0] = (char)(0xC0u | (codepoint >> 6));
+        output[1] = (char)(0x80u | (codepoint & 0x3Fu));
+        return 2;
+    }
+    if (codepoint < 0x10000u) {
+        output[0] = (char)(0xE0u | (codepoint >> 12));
+        output[1] = (char)(0x80u | ((codepoint >> 6) & 0x3Fu));
+        output[2] = (char)(0x80u | (codepoint & 0x3Fu));
+        return 3;
+    }
+
+    output[0] = (char)(0xF0u | (codepoint >> 18));
+    output[1] = (char)(0x80u | ((codepoint >> 12) & 0x3Fu));
+    output[2] = (char)(0x80u | ((codepoint >> 6) & 0x3Fu));
+    output[3] = (char)(0x80u | (codepoint & 0x3Fu));
+    return 4;
+}
+
 static void update_dirty(fossil_fi_screen_t *screen)
 {
     if (!screen->front || !screen->back) {
@@ -229,8 +260,9 @@ int32_t fossil_fi_screen_refresh(fossil_fi_screen_t *screen)
                     fossil_fi_terminal_puts(screen->this_term, ansi);
                     last = cell->style;
                 }
-                char ch = (char)(cell->codepoint < 128 ? cell->codepoint : '?');
-                fossil_fi_terminal_write(screen->this_term, &ch, 1);
+                char encoded[4];
+                size_t encoded_length = utf8_encode(cell->codepoint, encoded);
+                fossil_fi_terminal_write(screen->this_term, encoded, encoded_length);
                 screen->front[index] = *cell;
                 ++c;
             }
