@@ -225,27 +225,6 @@ int32_t fossil_fi_terminal_query_size(fossil_fi_terminal_t *this_term)
         if (isatty(fds[i]) && ioctl(fds[i], TIOCGWINSZ, &ws) == 0 &&
             ws.ws_col > 0 && ws.ws_row > 0) {
             this_term->cols = ws.ws_col;
-#if defined(_WIN32) || defined(_WIN64)
-    fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
-    HANDLE output = state ? state->output : GetStdHandle(STD_OUTPUT_HANDLE);
-    if (output && output != INVALID_HANDLE_VALUE) {
-        size_t offset = 0;
-        while (offset < len) {
-            DWORD chunk = (DWORD)((len - offset > 65535) ? 65535 : (len - offset));
-            DWORD written = 0;
-            if (GetFileType(output) == FILE_TYPE_CHAR) {
-                if (!WriteConsoleA(output, data + offset, chunk, &written, NULL))
-                    return -1;
-            } else {
-                if (!WriteFile(output, data + offset, chunk, &written, NULL))
-                    return -1;
-            }
-            if (written == 0) return -1;
-            offset += (size_t)written;
-        }
-        return 0;
-    }
-#endif
             this_term->rows = ws.ws_row;
             return 0;
         }
@@ -267,6 +246,27 @@ int32_t fossil_fi_terminal_write(fossil_fi_terminal_t *this_term, const char *da
 {
     if (!this_term) return -1;
     if (!data || len == 0) return 0;
+#if defined(_WIN32) || defined(_WIN64)
+    fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
+    HANDLE output = state ? state->output : GetStdHandle(STD_OUTPUT_HANDLE);
+    if (output && output != INVALID_HANDLE_VALUE) {
+        size_t offset = 0;
+        while (offset < len) {
+            DWORD chunk = (DWORD)((len - offset > 65535) ? 65535 : (len - offset));
+            DWORD written = 0;
+            if (GetFileType(output) == FILE_TYPE_CHAR) {
+                if (!WriteConsoleA(output, data + offset, chunk, &written, NULL))
+                    return -1;
+            } else {
+                if (!WriteFile(output, data + offset, chunk, &written, NULL))
+                    return -1;
+            }
+            if (written == 0) return -1;
+            offset += (size_t)written;
+        }
+        return 0;
+    }
+#endif
     (void)errno;
     size_t offset = 0;
     while (offset < len) {

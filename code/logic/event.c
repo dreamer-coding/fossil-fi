@@ -46,6 +46,7 @@ bool fossil_fi_event_wait(fossil_fi_terminal_t *this_term,
     memset(out, 0, sizeof(*out));
 
 #if defined(_WIN32) || defined(_WIN64)
+    ULONGLONG deadline = 0;
     /*
      * _kbhit() only observes the console input queue and does not block.
      * Poll it in small bounded slices so a timed wait is not converted into
@@ -54,7 +55,7 @@ bool fossil_fi_event_wait(fossil_fi_terminal_t *this_term,
     if (timeout_ms == 0) {
         if (!_kbhit()) return false;
     } else if (timeout_ms > 0) {
-        ULONGLONG deadline = GetTickCount64() + (ULONGLONG)timeout_ms;
+        deadline = GetTickCount64() + (ULONGLONG)timeout_ms;
         for (;;) {
             if (_kbhit()) break;
 
@@ -75,6 +76,26 @@ bool fossil_fi_event_wait(fossil_fi_terminal_t *this_term,
     int ch = _getch();
     out->type = FOSSIL_FI_EVENT_KEY;
     if (ch == 0 || ch == 0xE0) {
+        /* _getch() blocks for the scan code. Wait for it using the same
+         * deadline as the initial key, otherwise a partial extended key can
+         * turn a timed wait into an unbounded one. */
+        while (!_kbhit()) {
+            if (timeout_ms == 0) {
+                out->data.key.key = FOSSIL_FI_KEY_UNKNOWN;
+                return true;
+            }
+            if (timeout_ms > 0) {
+                ULONGLONG now = GetTickCount64();
+                if (now >= deadline) {
+                    out->data.key.key = FOSSIL_FI_KEY_UNKNOWN;
+                    return true;
+                }
+                ULONGLONG remaining = deadline - now;
+                Sleep(remaining < 10 ? (DWORD)remaining : 10);
+            } else {
+                Sleep(10);
+            }
+        }
         ch = _getch();
         switch (ch) {
             case 72: out->data.key.key = FOSSIL_FI_KEY_UP; break;
