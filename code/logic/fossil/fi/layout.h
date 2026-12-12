@@ -20,19 +20,22 @@ extern "C" {
 #endif
 
 typedef enum {
+    /** Arrange children from left to right, centering them vertically. */
     FOSSIL_FI_LAYOUT_HORIZONTAL = 0,
+    /** Arrange children from top to bottom, centering them horizontally. */
     FOSSIL_FI_LAYOUT_VERTICAL,
+    /** Arrange children in rows using the configured number of columns. */
     FOSSIL_FI_LAYOUT_GRID
 } fossil_fi_layout_kind_t;
 
 typedef struct fossil_fi_layout {
     fossil_fi_layout_kind_t kind;
     int                     x, y, width, height;
-    int                     gap;
-    int                     columns;   /* for grid */
-    fossil_fi_widget_t    **children;
-    int                     child_count;
-    int                     child_capacity;
+    int                     gap;           /* spacing; defaults to 1 */
+    int                     columns;       /* grid columns; defaults to 1 */
+    fossil_fi_widget_t    **children;       /* borrowed child pointers */
+    int                     child_count;   /* number of stored children */
+    int                     child_capacity;/* allocated pointer capacity */
 } fossil_fi_layout_t;
 
 /**
@@ -43,8 +46,11 @@ typedef struct fossil_fi_layout {
  * @param y Vertical position of the layout.
  * @param width Width of the layout.
  * @param height Height of the layout.
- * @return Status code indicating success or failure.
- * @note The layout must remain valid for the lifetime of its contents.
+ * @return 0 on success; -1 for a null layout or allocation failure.
+ * @note Initializes gap to 1 and columns to 1, and allocates an initial
+ *       capacity for eight child pointers. The children themselves are not
+ *       initialized or owned by the layout. The layout must remain valid
+ *       while in use.
  */
 int32_t fossil_fi_layout_create(fossil_fi_layout_t *layout,
                                 fossil_fi_layout_kind_t kind,
@@ -54,7 +60,8 @@ int32_t fossil_fi_layout_create(fossil_fi_layout_t *layout,
  * @brief Destroy a layout and release its allocated resources.
  * @param layout Pointer to the layout to destroy.
  * @return void
- * @note The layout's children are not destroyed by this function.
+ * @note Frees the child-pointer array and clears the layout. Child widgets
+ *       are not destroyed. Passing NULL is a no-op.
  */
 void fossil_fi_layout_destroy(fossil_fi_layout_t *layout);
 
@@ -62,8 +69,10 @@ void fossil_fi_layout_destroy(fossil_fi_layout_t *layout);
  * @brief Add a child widget to a layout.
  * @param layout Pointer to the layout that receives the child.
  * @param child Pointer to the child widget to add.
- * @return Status code indicating success or failure.
- * @note The layout stores the child pointer and does not take ownership of it.
+ * @return 0 on success; -1 for invalid arguments, inconsistent storage state,
+ *         capacity overflow, or allocation failure.
+ * @note Stores a borrowed child pointer. The pointer array starts at capacity
+ *       eight and grows geometrically as needed; the child is not owned.
  */
 int32_t fossil_fi_layout_add(fossil_fi_layout_t *layout, fossil_fi_widget_t *child);
 
@@ -71,7 +80,15 @@ int32_t fossil_fi_layout_add(fossil_fi_layout_t *layout, fossil_fi_widget_t *chi
  * @brief Recompute child positions according to the layout rules.
  * @param layout Pointer to the layout to reflow.
  * @return void
- * @note Call this after changing layout bounds or child widgets.
+ * @note Null children are skipped. Horizontal and vertical layouts distribute
+ *       positive remaining space among children whose corresponding size is
+ *       zero, shrink positive sizes proportionally when they exceed available
+ *       space, and center children on the cross-axis. Grid layout uses at least
+ *       one column, divides available width among columns, centers each child
+ *       horizontally in its cell, and advances rows by the tallest child plus
+ *       the gap. Non-positive gaps are treated as zero. Resulting coordinates
+ *       are clamped to the int range. Call after changing bounds, layout
+ *       settings, or child dimensions.
  */
 void fossil_fi_layout_reflow(fossil_fi_layout_t *layout);
 
@@ -80,7 +97,9 @@ void fossil_fi_layout_reflow(fossil_fi_layout_t *layout);
  * @param layout Pointer to the layout to draw.
  * @param screen Pointer to the screen that receives the layout output.
  * @return void
- * @note Child widgets are drawn in their current layout positions.
+ * @note Draws each non-null child up to the smaller of child_count and
+ *       child_capacity, in stored order, using its current position. This does
+ *       not automatically reflow the layout.
  */
 void fossil_fi_layout_draw(fossil_fi_layout_t *layout, fossil_fi_screen_t *screen);
 
@@ -99,7 +118,10 @@ namespace fossil::fi {
          * @param w Width of the layout.
          * @param h Height of the layout.
          * @return None.
-         * @note Initialization status is not exposed by this constructor.
+         * @note Uses the C API defaults (gap 1, one grid column, initial
+         *       capacity eight). Initialization status is not exposed by this
+         *       constructor; on allocation failure, later operations are no-ops
+         *       or report failure as defined by the C API.
          */
         Layout(fossil_fi_layout_kind_t kind, int x, int y, int w, int h) {
             fossil_fi_layout_create(&layout_, kind, x, y, w, h);
@@ -109,7 +131,7 @@ namespace fossil::fi {
          * @brief Destroy the layout and release its resources.
          * @param None.
          * @return None.
-         * @note Child widgets are not destroyed by this function.
+         * @note Frees layout storage only; child widgets are not destroyed.
          */
         ~Layout() { fossil_fi_layout_destroy(&layout_); }
 
@@ -133,7 +155,9 @@ namespace fossil::fi {
          * @brief Add a child widget to the layout.
          * @param child Pointer to the child widget to add.
          * @return Status code indicating success or failure.
-         * @note The layout stores the pointer without taking ownership.
+         * @note Stores a borrowed pointer. The backing array grows as needed;
+         *       returns 0 on success and -1 on invalid state or allocation
+         *       failure.
          */
         int32_t add(fossil_fi_widget_t *child) {
             return fossil_fi_layout_add(&layout_, child);
@@ -143,7 +167,11 @@ namespace fossil::fi {
          * @brief Recompute child positions according to the layout rules.
          * @param None.
          * @return None.
-         * @note Call this after changing layout bounds or child widgets.
+         * @note Applies the C layout rules: horizontal/vertical layouts distribute
+         *       free space to zero-sized children, shrink oversized children,
+         *       and center on the cross-axis; grid layout places children in
+         *       rows using the configured column count. Null children are
+         *       skipped and non-positive gaps are treated as zero.
          */
         void reflow() { fossil_fi_layout_reflow(&layout_); }
 
@@ -151,7 +179,8 @@ namespace fossil::fi {
          * @brief Draw all children in the layout.
          * @param screen Screen that receives the layout output.
          * @return None.
-         * @note Children are drawn in their current layout positions.
+         * @note Draws non-null children in stored order at their current
+         *       positions; call reflow() separately when positions need updating.
          */
         void draw(Screen& screen) { fossil_fi_layout_draw(&layout_, screen.handle()); }
 

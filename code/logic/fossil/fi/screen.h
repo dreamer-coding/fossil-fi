@@ -34,15 +34,53 @@ typedef struct fossil_fi_screen {
     int                   cols;
     fossil_fi_cell_t     *front;   /* currently displayed */
     fossil_fi_cell_t     *back;    /* drawing target */
-    bool                  dirty;
+    bool                  dirty;    /* true when back differs from front */
 } fossil_fi_screen_t;
+
+/**
+ * @brief Construct the default empty cell.
+ * @return A cell containing a space with a reset style.
+ * @note Used for initial buffers and as the default clear-fill cell.
+ */
+fossil_fi_cell_t fossil_fi_screen_empty_cell(void);
+
+/**
+ * @brief Compare two cells exactly.
+ * @param a First cell, or NULL.
+ * @param b Second cell, or NULL.
+ * @return Nonzero when both pointers are non-NULL and their contents match;
+ *         otherwise 0.
+ * @note Comparison includes codepoint and complete style storage.
+ */
+int fossil_fi_screen_cells_equal(const fossil_fi_cell_t *a,
+                                 const fossil_fi_cell_t *b);
+
+/**
+ * @brief Recalculate a screen's dirty state from its front and back buffers.
+ * @param screen Screen whose state is recalculated.
+ * @return None.
+ * @note dirty becomes true at the first differing cell and false only when
+ *       every front/back pair matches. Invalid or unallocated screens are ignored.
+ */
+void fossil_fi_screen_update_dirty(fossil_fi_screen_t *screen);
+
+/**
+ * @brief Validate row and column dimensions before allocation.
+ * @param rows Requested row count.
+ * @param cols Requested column count.
+ * @return Nonzero when dimensions are positive and fit in buffer memory;
+ *         otherwise 0.
+ */
+int fossil_fi_screen_dimensions_valid(int rows, int cols);
 
 /**
  * @brief Create a screen attached to an initialized terminal.
  * @param screen Screen structure to initialize.
  * @param this_term Initialized terminal to attach to.
  * @return 0 on success; a negative value on failure.
- * @note Allocates front and back buffers sized to the current terminal.
+ * @note Allocates front and back buffers for the terminal size. If the terminal
+ *       has no positive dimensions, the screen defaults to 24 rows by 80 columns.
+ *       Both buffers are initialized to empty cells and dirty is set.
  */
 int32_t fossil_fi_screen_create(fossil_fi_screen_t *screen,
                                 fossil_fi_terminal_t *this_term);
@@ -51,24 +89,28 @@ int32_t fossil_fi_screen_create(fossil_fi_screen_t *screen,
  * @brief Destroy a screen and release its buffers.
  * @param screen Screen to destroy.
  * @return None.
- * @note Does not shut down the attached terminal.
+ * @note The attached terminal is not shut down, and the screen pointers are cleared.
  */
 void fossil_fi_screen_destroy(fossil_fi_screen_t *screen);
 
 /**
- * @brief Resize screen buffers to match the terminal size.
+ * @brief Resize screen buffers to match a stable terminal size.
  * @param screen Screen to resize.
- * @return 0 on success; a negative value on failure.
- * @note Call after the terminal size changes, such as after SIGWINCH.
+ * @return 0 on success, 0 without allocation when size is unchanged, or a
+ *         negative value on failure.
+ * @note Queries the terminal repeatedly to reject a mixed resize result. A
+ *       stable overlapping region of the pending back buffer is preserved;
+ *       new and resized cells are invalidated so refresh redraws them.
  */
 int32_t fossil_fi_screen_resize(fossil_fi_screen_t *screen);
 
 /**
  * @brief Clear the back buffer to the specified cell.
  * @param screen Screen whose back buffer is cleared.
- * @param fill Cell to use, or NULL for the default empty cell.
+ * @param fill Cell to use, or NULL for fossil_fi_screen_empty_cell().
  * @return None.
- * @note The front buffer is unchanged until refresh.
+ * @note This changes only the drawing target. Recalculating dirty leaves the
+ *       front buffer and terminal display unchanged until refresh.
  */
 void fossil_fi_screen_clear(fossil_fi_screen_t *screen,
                             const fossil_fi_cell_t *fill);
@@ -80,7 +122,8 @@ void fossil_fi_screen_clear(fossil_fi_screen_t *screen,
  * @param col Zero-based column position.
  * @param cell Cell to put at the specified position.
  * @return None.
- * @note Positions outside the screen bounds are ignored.
+ * @note Negative or out-of-bounds positions and invalid arguments are ignored.
+ *       The dirty flag is recalculated from front/back content.
  */
 void fossil_fi_screen_put(fossil_fi_screen_t *screen,
                           int row, int col,
@@ -91,10 +134,12 @@ void fossil_fi_screen_put(fossil_fi_screen_t *screen,
  * @param screen Screen whose back buffer is updated.
  * @param row Zero-based starting row.
  * @param col Zero-based starting column.
- * @param str UTF-8 or ASCII string to write.
- * @param style Style applied to the string.
+ * @param str NUL-terminated string to write.
+ * @param style Style applied to each written cell, or NULL for reset style.
  * @return None.
- * @note Writing stops when the string or screen bounds are reached.
+ * @note Writing stops at the NUL terminator or screen bounds. A newline advances
+ *       to the next row and resets to the original starting column. Input bytes
+ *       are stored as codepoints; invalid arguments are ignored.
  */
 void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
                            int row, int col,
@@ -104,8 +149,11 @@ void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
 /**
  * @brief Present the back buffer on the terminal.
  * @param screen Screen to refresh.
- * @return 0 on success; a negative value on failure.
- * @note Emits only changed cells and updates the front buffer.
+ * @return 0 on success or when no display change is pending; a negative value
+ *         on invalid or unallocated state.
+ * @note Resets terminal style, emits only contiguous changed cells by row,
+ *       moves the cursor for each run, updates style and front-buffer state,
+ *       and recalculates dirty. Codepoints outside ASCII are emitted as '?'.
  */
 int32_t fossil_fi_screen_refresh(fossil_fi_screen_t *screen);
 

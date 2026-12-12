@@ -22,11 +22,16 @@
 extern "C" {
 #endif
 
-/* Global enable flags (mirrors the spirit of fossil-io) */
+/**
+ * @brief Global output controls for the compatibility helpers and ANSI output.
+ * @note ANSI generation is suppressed only when both flags are zero. The
+ *       compatibility colour helpers check COLOR_ENABLE, while attribute
+ *       helpers check STYLE_ENABLE.
+ */
 extern int32_t FOSSIL_FI_COLOR_ENABLE;
 extern int32_t FOSSIL_FI_STYLE_ENABLE;
 
-/* Basic colour identifiers (extendable later) */
+/** Basic and bright ANSI colour identifiers. DEFAULT selects terminal default. */
 typedef enum {
     FOSSIL_FI_COLOR_DEFAULT = 0,
     FOSSIL_FI_COLOR_BLACK,
@@ -47,6 +52,7 @@ typedef enum {
     FOSSIL_FI_COLOR_BRIGHT_WHITE
 } fossil_fi_color_t;
 
+/** Text attributes represented as independent bits in fossil_fi_style_t.attrs. */
 typedef enum {
     FOSSIL_FI_ATTR_NONE      = 0,
     FOSSIL_FI_ATTR_BOLD      = 1 << 0,
@@ -66,20 +72,53 @@ typedef struct fossil_fi_style {
 } fossil_fi_style_t;
 
 /**
+ * @brief Decode the first UTF-8 code point in a string.
+ * @param text NUL-terminated UTF-8 input.
+ * @param codepoint Receives the decoded Unicode scalar value.
+ * @return Number of bytes consumed, or -1 for null, empty, or invalid input.
+ * @note Rejects overlong encodings, surrogates, invalid continuation bytes,
+ *       and values above U+10FFFF.
+ */
+int32_t fossil_fi_utf8_decode(const char *text, uint32_t *codepoint);
+
+/**
+ * @brief Estimate the terminal-cell width of a Unicode code point.
+ * @param codepoint Unicode code point to measure.
+ * @return 0 for NUL and combining/format ranges, 1 for ordinary printable
+ *         characters, 2 for wide characters, or -1 for controls/invalid values.
+ * @note Uses an approximation based on built-in Unicode combining and wide
+ *       ranges; it is not locale-dependent.
+ */
+int32_t fossil_fi_wcwidth(uint32_t codepoint);
+
+/**
+ * @brief Estimate the terminal-cell width of a UTF-8 string.
+ * @param text NUL-terminated UTF-8 string.
+ * @return Total occupied cells, or -1 for a null pointer.
+ * @note Malformed bytes each count as one cell; zero-width code points add no
+ *       cells, and control characters with negative code-point width are skipped.
+ */
+int32_t fossil_fi_utf8_width(const char *text);
+
+/**
  * @brief Reset a style to terminal defaults.
  * @param style Style object to reset.
  * @return None.
- * @note The pointer must refer to a valid style object.
+ * @note A null pointer is ignored. Foreground, background, and attributes are
+ *       set to their respective default/none values.
  */
 void fossil_fi_style_reset(fossil_fi_style_t *style);
 
 /**
- * @brief Generate ANSI sequences for a style.
+ * @brief Generate an ANSI SGR sequence for a style.
  * @param style Style to convert.
  * @param buf Destination buffer for the generated sequence.
  * @param buf_size Size of the destination buffer in bytes.
- * @return Number of bytes generated, or a negative value on error.
- * @note This generates text only; higher layers send it to the screen.
+ * @return Number of bytes generated (excluding the terminating NUL), zero if
+ *         both global enable flags are disabled, or -1 for invalid arguments.
+ * @note The buffer must be at least 16 bytes. The sequence starts with reset,
+ *       then includes enabled style attributes and foreground/background codes.
+ *       This generates text only; higher layers send it to the screen.
  */
 int32_t fossil_fi_style_to_ansi(const fossil_fi_style_t *style,
                                 char *buf, size_t buf_size);
@@ -88,33 +127,45 @@ int32_t fossil_fi_style_to_ansi(const fossil_fi_style_t *style,
  * @brief Parse a simple style markup fragment.
  * @param markup Markup fragment to parse, such as "{red,bold}".
  * @param out_style Style object to receive the parsed values.
- * @return Number of characters consumed, or a negative value on error.
- * @note Markup can contain colour and attribute names.
+ * @return Number of characters consumed, or -1 for null arguments or input
+ *         that does not begin with '{'.
+ * @note Recognized basic colour names are black, red, green, yellow, blue,
+ *       magenta, cyan, and white; recognized attributes include bold, dim,
+ *       italic, and underline, with reset clearing the current style. A
+ *       background colour uses the form "bg:color". Parsing is case-insensitive
+ *       for token text. Unknown tokens are ignored; an absent closing brace
+ *       consumes input through the terminating NUL.
  */
 int32_t fossil_fi_style_parse_markup(const char *markup,
                                      fossil_fi_style_t *out_style);
 
 /**
- * @brief Apply a named foreground colour.
+ * @brief Print an ANSI foreground-colour sequence for a named colour.
  * @param name Name of the colour to apply.
  * @return None.
- * @note Compatibility helper for migration from fossil-io.
+ * @note Writes directly to stdout when COLOR_ENABLE is nonzero. Supports basic
+ *       and bright colour names (bright names use the bright_ prefix). Unknown
+ *       names select the terminal-default foreground. Compatibility helper.
  */
 void fossil_fi_style_apply_color(const char *name);
 
 /**
- * @brief Apply a named background colour.
+ * @brief Print an ANSI background-colour sequence for a named colour.
  * @param name Name of the background colour to apply.
  * @return None.
- * @note Compatibility helper for migration from fossil-io.
+ * @note Writes directly to stdout when COLOR_ENABLE is nonzero. Supports basic
+ *       and bright colour names (bright names use the bright_ prefix). Unknown
+ *       names select the terminal-default background. Compatibility helper.
  */
 void fossil_fi_style_apply_bg(const char *name);
 
 /**
- * @brief Apply a named text attribute.
+ * @brief Print an ANSI SGR sequence for a named text attribute.
  * @param name Name of the attribute to apply.
  * @return None.
- * @note Compatibility helper for migration from fossil-io.
+ * @note Writes directly to stdout when STYLE_ENABLE is nonzero. Recognized
+ *       names are reset, bold, dim, italic, underline, blink, reverse, hidden,
+ *       and strike; unknown names produce no output. Compatibility helper.
  */
 void fossil_fi_style_apply_attr(const char *name);
 

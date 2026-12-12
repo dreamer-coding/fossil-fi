@@ -23,15 +23,17 @@ extern "C" {
 
 typedef struct fossil_fi_canvas {
     fossil_fi_screen_t *target;   /* usually a screen or window content */
-    fossil_fi_style_t   default_style;
+    fossil_fi_style_t   default_style; /* used when a draw call has no style */
 } fossil_fi_canvas_t;
 
 /**
  * @brief Bind a canvas to an existing screen or window content screen.
  * @param canvas Canvas instance to initialize.
  * @param target Screen to which the canvas is bound.
- * @return No return value.
- * @note The target must remain valid for the lifetime of the canvas usage.
+ * @return No return value. A null canvas is ignored.
+ * @note Initializes the target and resets the default style. The target must
+ *       remain valid while the canvas is used; a null target leaves drawing
+ *       operations as no-ops.
  */
 void fossil_fi_canvas_init(fossil_fi_canvas_t *canvas, fossil_fi_screen_t *target);
 
@@ -41,9 +43,12 @@ void fossil_fi_canvas_init(fossil_fi_canvas_t *canvas, fossil_fi_screen_t *targe
  * @param x Horizontal position of the character.
  * @param y Vertical position of the character.
  * @param codepoint Unicode codepoint to draw.
- * @param style Style applied to the character.
- * @return No return value.
- * @note The position and style pointers must remain valid during the call.
+ * @param style Style applied to the character, or NULL to use the canvas
+ *              default style.
+ * @return No return value. Invalid canvases (including a null target) are
+ *         ignored.
+ * @note Coordinates are passed to the screen as row=y, column=x. Screen
+ *       clipping is handled by fossil_fi_screen_put.
  */
 void fossil_fi_canvas_put(fossil_fi_canvas_t *c, int x, int y,
                           uint32_t codepoint, const fossil_fi_style_t *style);
@@ -55,9 +60,11 @@ void fossil_fi_canvas_put(fossil_fi_canvas_t *c, int x, int y,
  * @param y Vertical position of the line.
  * @param length Number of characters to draw.
  * @param ch Character or codepoint used to draw the line.
- * @param style Style applied to the line.
- * @return No return value.
- * @note A negative length may be treated as an invalid draw range.
+ * @param style Style applied to the line, or NULL to use the canvas default.
+ * @return No return value. Invalid canvases are ignored; non-positive lengths
+ *         draw nothing.
+ * @note Each cell is drawn through fossil_fi_canvas_put, so screen clipping
+ *       is handled by the target screen.
  */
 void fossil_fi_canvas_hline(fossil_fi_canvas_t *c, int x, int y, int length,
                             uint32_t ch, const fossil_fi_style_t *style);
@@ -69,9 +76,11 @@ void fossil_fi_canvas_hline(fossil_fi_canvas_t *c, int x, int y, int length,
  * @param y Vertical starting position.
  * @param length Number of characters to draw.
  * @param ch Character or codepoint used to draw the line.
- * @param style Style applied to the line.
- * @return No return value.
- * @note A negative length may be treated as an invalid draw range.
+ * @param style Style applied to the line, or NULL to use the canvas default.
+ * @return No return value. Invalid canvases are ignored; non-positive lengths
+ *         draw nothing.
+ * @note Each cell is drawn through fossil_fi_canvas_put, so screen clipping
+ *       is handled by the target screen.
  */
 void fossil_fi_canvas_vline(fossil_fi_canvas_t *c, int x, int y, int length,
                             uint32_t ch, const fossil_fi_style_t *style);
@@ -84,10 +93,14 @@ void fossil_fi_canvas_vline(fossil_fi_canvas_t *c, int x, int y, int length,
  * @param w Width of the rectangle.
  * @param h Height of the rectangle.
  * @param ch Character or codepoint used to draw the rectangle.
- * @param style Style applied to the rectangle.
+ * @param style Style applied to the rectangle, or NULL to use the canvas
+ *              default.
  * @param filled True to fill the rectangle, false to draw its outline.
- * @return No return value.
- * @note Non-positive width or height may be treated as an empty rectangle.
+ * @return No return value. Invalid canvases or non-positive dimensions draw
+ *         nothing.
+ * @note Filled rectangles are drawn as horizontal lines. Outlines draw the
+ *       horizontal edges and vertical sides; overlapping corners are written
+ *       more than once. Cell clipping is delegated to the target screen.
  */
 void fossil_fi_canvas_rect(fossil_fi_canvas_t *c, int x, int y, int w, int h,
                            uint32_t ch, const fossil_fi_style_t *style, bool filled);
@@ -98,9 +111,10 @@ void fossil_fi_canvas_rect(fossil_fi_canvas_t *c, int x, int y, int w, int h,
  * @param x Horizontal starting position.
  * @param y Vertical position of the text.
  * @param text Null-terminated text string to draw.
- * @param style Style applied to the text.
- * @return No return value.
- * @note The text string must remain valid until the call completes.
+ * @param style Style applied to the text, or NULL to use the canvas default.
+ * @return No return value. Invalid canvases or a null text pointer are ignored.
+ * @note Text is passed to fossil_fi_screen_puts using row=y, column=x, so
+ *       text clipping and interpretation follow the screen implementation.
  */
 void fossil_fi_canvas_text(fossil_fi_canvas_t *c, int x, int y,
                            const char *text, const fossil_fi_style_t *style);
@@ -110,11 +124,14 @@ void fossil_fi_canvas_text(fossil_fi_canvas_t *c, int x, int y,
  * @param c Canvas receiving the copied cells.
  * @param dest_x Horizontal destination position.
  * @param dest_y Vertical destination position.
- * @param src Pointer to the source cell buffer.
+ * @param src Pointer to a row-major source cell buffer. Each cell's codepoint
+ *            and style are copied as-is.
  * @param src_w Width of the source block in cells.
  * @param src_h Height of the source block in cells.
- * @return No return value.
- * @note This is a simple sprite blit and clipping behavior depends on the canvas implementation.
+ * @return No return value. Invalid canvases, a null source, or non-positive
+ *         source dimensions are ignored.
+ * @note Destination coordinates use x=column and y=row. Each cell is sent to
+ *       fossil_fi_screen_put, which owns clipping.
  */
 void fossil_fi_canvas_blit(fossil_fi_canvas_t *c,
                            int dest_x, int dest_y,
@@ -132,7 +149,8 @@ namespace fossil::fi {
          * @brief Construct a canvas bound to a screen.
          * @param screen Screen to which the canvas is bound.
          * @return No return value.
-         * @note The screen must remain valid for the lifetime of the canvas usage.
+         * @note Initializes the default style and binds to the screen handle;
+         *       the screen must outlive canvas use.
          */
         explicit Canvas(Screen& screen) {
             fossil_fi_canvas_init(&canvas_, screen.handle());
@@ -142,7 +160,8 @@ namespace fossil::fi {
          * @brief Construct a canvas bound to a target screen.
          * @param target Pointer to the screen to which the canvas is bound.
          * @return No return value.
-         * @note The target must remain valid for the lifetime of the canvas usage.
+         * @note Initializes the default style. A null target makes drawing
+         *       operations no-ops; a non-null target must outlive canvas use.
          */
         explicit Canvas(fossil_fi_screen_t *target) {
             fossil_fi_canvas_init(&canvas_, target);
@@ -154,8 +173,8 @@ namespace fossil::fi {
          * @param y Vertical position of the character.
          * @param cp Unicode codepoint to draw.
          * @param style Style applied to the character.
-         * @return No return value.
-         * @note The style must remain valid during the call.
+         * @return No return value. The operation is ignored if the canvas has
+         *         no target; screen clipping is delegated to the screen.
          */
         void put(int x, int y, uint32_t cp, const Style& style) {
             fossil_fi_canvas_put(&canvas_, x, y, cp, style.handle());
@@ -169,7 +188,8 @@ namespace fossil::fi {
          * @param ch Character or codepoint used to draw the line.
          * @param style Style applied to the line.
          * @return No return value.
-         * @note A negative length may be treated as an invalid draw range.
+         * @note Non-positive lengths draw nothing. Cell clipping is delegated
+         *       to the target screen.
          */
         void hline(int x, int y, int len, uint32_t ch, const Style& style) {
             fossil_fi_canvas_hline(&canvas_, x, y, len, ch, style.handle());
@@ -183,7 +203,8 @@ namespace fossil::fi {
          * @param ch Character or codepoint used to draw the line.
          * @param style Style applied to the line.
          * @return No return value.
-         * @note A negative length may be treated as an invalid draw range.
+         * @note Non-positive lengths draw nothing. Cell clipping is delegated
+         *       to the target screen.
          */
         void vline(int x, int y, int len, uint32_t ch, const Style& style) {
             fossil_fi_canvas_vline(&canvas_, x, y, len, ch, style.handle());
@@ -199,7 +220,8 @@ namespace fossil::fi {
          * @param style Style applied to the rectangle.
          * @param filled True to fill the rectangle, false to draw its outline.
          * @return No return value.
-         * @note Non-positive width or height may be treated as an empty rectangle.
+         * @note Non-positive dimensions draw nothing. Filled rectangles use
+         *       horizontal lines; outlines use horizontal and vertical edges.
          */
         void rect(int x, int y, int w, int h, uint32_t ch, const Style& style, bool filled = false) {
             fossil_fi_canvas_rect(&canvas_, x, y, w, h, ch, style.handle(), filled);
@@ -212,10 +234,26 @@ namespace fossil::fi {
          * @param str Null-terminated text string to draw.
          * @param style Style applied to the text.
          * @return No return value.
-         * @note The text string must remain valid until the call completes.
+         * @note A null string is ignored; text clipping follows the screen
+         *       implementation.
          */
         void text(int x, int y, const char *str, const Style& style) {
             fossil_fi_canvas_text(&canvas_, x, y, str, style.handle());
+        }
+
+        /**
+         * @brief Copy a row-major cell block onto the canvas.
+         * @param dest_x Destination horizontal position.
+         * @param dest_y Destination vertical position.
+         * @param src Source cell buffer; cell styles and codepoints are copied.
+         * @param src_w Source width in cells.
+         * @param src_h Source height in cells.
+         * @return No return value. Invalid input or non-positive dimensions
+         *         are ignored; clipping is handled by the target screen.
+         */
+        void blit(int dest_x, int dest_y, const fossil_fi_cell_t *src,
+                  int src_w, int src_h) {
+            fossil_fi_canvas_blit(&canvas_, dest_x, dest_y, src, src_w, src_h);
         }
 
         /**

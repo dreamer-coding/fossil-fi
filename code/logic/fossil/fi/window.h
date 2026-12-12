@@ -2,7 +2,8 @@
  * -----------------------------------------------------------------------------
  * Project: Fossil Logic — Fossil Fi (Friendly Interface)
  *
- * Window / panel abstraction with borders, title, and z-order.
+ * Window / panel abstraction with borders, title, visibility, focus,
+ * modal behavior, and z-order.
  *
  * Licensed under the Apache License, Version 2.0.
  * Author: Michael Gene Brockus (Dreamer)
@@ -44,6 +45,11 @@ typedef struct fossil_fi_window {
  * @param border Whether to draw a border; bordered content is width-2 by height-2.
  * @return 0 on success, or a nonzero error code.
  * @note The content buffer matches the interior dimensions when bordered.
+ *       A successful creation makes the window visible, resets its styles,
+ *       and attempts to register it for draw-all and focus traversal. A
+ *       registered window receives the next automatic z value. The title is
+ *       copied; if title allocation fails, creation can still succeed without
+ *       a title.
  */
 int32_t fossil_fi_window_create(fossil_fi_window_t *win,
                                 int x, int y, int width, int height,
@@ -53,7 +59,8 @@ int32_t fossil_fi_window_create(fossil_fi_window_t *win,
  * @brief Release a window's owned resources.
  * @param win Window to destroy.
  * @return Nothing.
- * @note The window should have been initialized before destruction.
+ * @note The window should have been initialized before destruction. Destroying
+ *       it unregisters it and clears focused/modal state if it owns either.
  */
 void fossil_fi_window_destroy(fossil_fi_window_t *win);
 
@@ -63,7 +70,7 @@ void fossil_fi_window_destroy(fossil_fi_window_t *win);
  * @param x New top-left horizontal screen position.
  * @param y New top-left vertical screen position.
  * @return Nothing.
- * @note The window dimensions are unchanged.
+ * @note The window dimensions are unchanged. Moving does not change z-order.
  */
 void fossil_fi_window_move(fossil_fi_window_t *win, int x, int y);
 
@@ -73,18 +80,91 @@ void fossil_fi_window_move(fossil_fi_window_t *win, int x, int y);
  * @param width New window width in cells.
  * @param height New window height in cells.
  * @return Nothing.
- * @note A bordered window's content excludes its border cells.
+ * @note A bordered window's content excludes its border cells. The overlapping
+ *       part of the old content is preserved; newly allocated cells are zeroed.
  */
 void fossil_fi_window_resize(fossil_fi_window_t *win, int width, int height);
+
+/**
+ * @brief Make a window visible.
+ * @param win Window to show; NULL is ignored.
+ * @return Nothing.
+ * @note Showing a window does not automatically focus it.
+ */
+void fossil_fi_window_show(fossil_fi_window_t *win);
+
+/**
+ * @brief Hide a window.
+ * @param win Window to hide; NULL is ignored.
+ * @return Nothing.
+ * @note Hiding the focused window clears focus. Hiding the modal window does
+ *       not clear its modal state.
+ */
+void fossil_fi_window_hide(fossil_fi_window_t *win);
+
+/**
+ * @brief Give focus to a window when permitted.
+ * @param win Window to focus.
+ * @return Nothing.
+ * @note Only visible windows can receive focus, and while a modal window is
+ *       active only that window can be focused.
+ */
+void fossil_fi_window_focus(fossil_fi_window_t *win);
+
+/**
+ * @brief Get the currently focused window.
+ * @return The focused window, or NULL if none is focused.
+ */
+fossil_fi_window_t *fossil_fi_window_focused(void);
+
+/**
+ * @brief Focus the next eligible registered window.
+ * @return Nothing.
+ * @note Traversal follows the internal registration list and skips hidden
+ *       windows. If a modal window is active, it is the only eligible window.
+ */
+void fossil_fi_window_focus_next(void);
+
+/**
+ * @brief Set or clear a window's modal state.
+ * @param win Window to make modal, or NULL when clearing modal state.
+ * @param modal True to activate modal state; false to clear it when win is the
+ *              current modal window, or unconditionally when win is NULL.
+ * @return Nothing.
+ * @note Only a visible window can become modal. Activating modal state also
+ *       focuses that window. While modal, other windows are not drawn and
+ *       cannot receive focus.
+ */
+void fossil_fi_window_set_modal(fossil_fi_window_t *win, bool modal);
+
+/**
+ * @brief Set a window's z-order value.
+ * @param win Window whose z-order is changed.
+ * @param z Higher values are drawn later and appear on top.
+ * @return Nothing.
+ * @note Registered windows receive an initial increasing z value at creation.
+ */
+void fossil_fi_window_set_z(fossil_fi_window_t *win, int32_t z);
 
 /**
  * @brief Draw the window, including its border and content, onto a screen.
  * @param win Window to draw.
  * @param screen Destination screen.
  * @return Nothing.
- * @note Drawing is clipped to the destination screen bounds.
+ * @note Drawing is clipped to the destination screen bounds. Hidden windows
+ *       and, while modal state is active, non-modal windows are not drawn.
  */
 void fossil_fi_window_draw(fossil_fi_window_t *win, fossil_fi_screen_t *screen);
+
+/**
+ * @brief Draw all registered windows onto a screen in ascending z order.
+ * @param screen Destination screen.
+ * @return Nothing.
+ * @note Higher-z windows are drawn later and appear on top. If a modal window
+ *       is active, only that window is drawn. Equal z values have no guaranteed
+ *       relative ordering.
+ */
+void fossil_fi_window_draw_all(fossil_fi_screen_t *screen);
 
 /**
  * @brief Get the window's content screen.
@@ -146,6 +226,21 @@ namespace fossil::fi {
          */
         void resize(int w, int h) { fossil_fi_window_resize(&win_, w, h); }
 
+        /** @brief Make this window visible without changing its focus. */
+        void show() { fossil_fi_window_show(&win_); }
+
+        /** @brief Hide this window; hiding it clears focus if it was focused. */
+        void hide() { fossil_fi_window_hide(&win_); }
+
+        /** @brief Request focus, subject to visibility and modal state. */
+        void focus() { fossil_fi_window_focus(&win_); }
+
+        /** @brief Set this window's z-order; higher values draw on top. */
+        void set_z(int32_t z) { fossil_fi_window_set_z(&win_, z); }
+
+        /** @brief Make this visible window modal, or clear its modal state. */
+        void set_modal(bool modal = true) { fossil_fi_window_set_modal(&win_, modal); }
+
         /**
          * @brief Draw the window onto a destination screen.
          * @param screen Destination screen.
@@ -153,6 +248,15 @@ namespace fossil::fi {
          * @note Drawing includes the window border, title, and content.
          */
         void draw(Screen& screen) { fossil_fi_window_draw(&win_, screen.handle()); }
+
+        /** @brief Draw all registered windows onto a destination screen. */
+        static void draw_all(Screen& screen) { fossil_fi_window_draw_all(screen.handle()); }
+
+        /** @brief Focus the next eligible registered window. */
+        static void focus_next() { fossil_fi_window_focus_next(); }
+
+        /** @brief Get the underlying structure of the currently focused window. */
+        static fossil_fi_window_t* focused_handle() { return fossil_fi_window_focused(); }
 
         /**
          * @brief Get the window's content screen.
