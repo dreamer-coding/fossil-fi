@@ -46,23 +46,31 @@ bool fossil_fi_event_wait(fossil_fi_terminal_t *this_term,
     memset(out, 0, sizeof(*out));
 
 #if defined(_WIN32) || defined(_WIN64)
-    /* Poll periodically so waiting is bounded and an incoming key is noticed. */
-    if (timeout_ms < 0) {
+    /*
+     * _kbhit() only observes the console input queue and does not block.
+     * Poll it in small bounded slices so a timed wait is not converted into
+     * an indefinite wait, and a zero timeout remains a true non-blocking poll.
+     */
+    if (timeout_ms == 0) {
+        if (!_kbhit()) return false;
+    } else if (timeout_ms > 0) {
+        ULONGLONG deadline = GetTickCount64() + (ULONGLONG)timeout_ms;
+        for (;;) {
+            if (_kbhit()) break;
+
+            ULONGLONG now = GetTickCount64();
+            if (now >= deadline) return false;
+
+            ULONGLONG remaining = deadline - now;
+            DWORD slice = remaining < 10 ? (DWORD)remaining : 10;
+            Sleep(slice);
+        }
+    } else {
         for (;;) {
             if (_kbhit()) break;
             Sleep(10);
         }
-    } else {
-        int remaining = timeout_ms;
-        while (remaining > 0) {
-            if (_kbhit()) break;
-            int slice = remaining < 10 ? remaining : 10;
-            Sleep((DWORD)slice);
-            remaining -= slice;
-        }
     }
-
-    if (!_kbhit()) return false;
 
     int ch = _getch();
     out->type = FOSSIL_FI_EVENT_KEY;
