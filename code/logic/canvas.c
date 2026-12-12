@@ -8,6 +8,15 @@
 #include "fossil/fi/canvas.h"
 #include <string.h>
 
+static void fossil_fi_canvas_store(fossil_fi_screen_t *target, int x, int y,
+                                   const fossil_fi_cell_t *cell)
+{
+    if (!target || !cell || x < 0 || y < 0 ||
+        x >= target->cols || y >= target->rows || !target->back) return;
+
+    target->back[(size_t)y * (size_t)target->cols + (size_t)x] = *cell;
+}
+
 void fossil_fi_canvas_init(fossil_fi_canvas_t *canvas, fossil_fi_screen_t *target)
 {
     if (!canvas) return;
@@ -24,10 +33,7 @@ void fossil_fi_canvas_put(fossil_fi_canvas_t *c, int x, int y,
     cell.codepoint = codepoint;
     cell.style = style ? *style : c->default_style;
 
-    /* fossil_fi_screen_put owns screen clipping.  Keeping the primitive
-       here thin also prevents negative or out-of-range coordinates from
-       leaking into canvas implementations. */
-    fossil_fi_screen_put(c->target, y, x, &cell);
+     fossil_fi_canvas_store(c->target, x, y, &cell);
 }
 
 void fossil_fi_canvas_hline(fossil_fi_canvas_t *c, int x, int y, int length,
@@ -90,7 +96,7 @@ void fossil_fi_canvas_text(fossil_fi_canvas_t *c, int x, int y,
 {
     if (!c || !c->target || !text) return;
 
-    fossil_fi_screen_puts(c->target, y, x, text,
+    fossil_fi_screen_puts(c->target, x, y, text,
                           style ? style : &c->default_style);
 }
 
@@ -108,10 +114,10 @@ void fossil_fi_canvas_blit(fossil_fi_canvas_t *c,
             if (col > 0 && dest_x == 2147483647) break;
 
             size_t index = (size_t)row * (size_t)src_w + (size_t)col;
-            fossil_fi_screen_put(c->target,
-                                 dest_y + row,
-                                 dest_x + col,
-                                 &src[index]);
+            fossil_fi_canvas_store(c->target,
+                                   dest_x + col,
+                                   dest_y + row,
+                                   &src[index]);
         }
     }
 }

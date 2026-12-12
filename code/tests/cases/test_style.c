@@ -53,9 +53,9 @@ FOSSIL_TEST(c_test_style_reset) {
 
     fossil_fi_style_reset(&style);
 
-    ASSUME_ITS_TRUE(style.fg == FOSSIL_FI_COLOR_DEFAULT);
-    ASSUME_ITS_TRUE(style.bg == FOSSIL_FI_COLOR_DEFAULT);
-    ASSUME_ITS_TRUE(style.attrs == FOSSIL_FI_ATTR_NONE);
+    ASSUME_ITS_EQUAL_I32(style.fg, FOSSIL_FI_COLOR_DEFAULT);
+    ASSUME_ITS_EQUAL_I32(style.bg, FOSSIL_FI_COLOR_DEFAULT);
+    ASSUME_ITS_EQUAL_I32(style.attrs, FOSSIL_FI_ATTR_NONE);
 }
 
 // Test: A style is converted to an ANSI sequence
@@ -68,11 +68,11 @@ FOSSIL_TEST(c_test_style_to_ansi) {
     char buffer[64] = {0};
     int32_t result = fossil_fi_style_to_ansi(&style, buffer, sizeof(buffer));
 
-    ASSUME_ITS_TRUE(result > 0);
-    ASSUME_ITS_TRUE((size_t)result < sizeof(buffer));
-    ASSUME_ITS_TRUE(buffer[0] == '\033');
-    ASSUME_ITS_TRUE(strstr(buffer, "31") != NULL);
-    ASSUME_ITS_TRUE(strstr(buffer, "44") != NULL);
+    ASSUME_ITS_MORE_THAN_I32(result, 0);
+    ASSUME_ITS_LESS_THAN_SIZE((size_t)result, sizeof(buffer));
+    ASSUME_ITS_EQUAL_CHAR(buffer[0], '\033');
+    ASSUME_ITS_CSTR_CONTAINS(buffer, "31");
+    ASSUME_ITS_CSTR_CONTAINS(buffer, "44");
 }
 
 // Test: Markup parsing populates colour and attribute fields
@@ -81,9 +81,9 @@ FOSSIL_TEST(c_test_style_parse_markup) {
     const char *markup = "{red,bold}";
     int32_t result = fossil_fi_style_parse_markup(markup, &style);
 
-    ASSUME_ITS_TRUE(result == (int32_t)strlen(markup));
-    ASSUME_ITS_TRUE(style.fg == FOSSIL_FI_COLOR_RED);
-    ASSUME_ITS_TRUE((style.attrs & FOSSIL_FI_ATTR_BOLD) != 0);
+    ASSUME_ITS_EQUAL_I32(result, (int32_t)strlen(markup));
+    ASSUME_ITS_EQUAL_I32(style.fg, FOSSIL_FI_COLOR_RED);
+    ASSUME_ITS_BIT_SET(style.attrs, FOSSIL_FI_ATTR_BOLD);
 }
 
 // Test: Compatibility helpers accept colour, background, and attribute names
@@ -99,7 +99,8 @@ FOSSIL_TEST(c_test_style_apply_helpers) {
     FOSSIL_FI_COLOR_ENABLE = color_enabled;
     FOSSIL_FI_STYLE_ENABLE = style_enabled;
 
-    ASSUME_ITS_TRUE(true);
+    ASSUME_ITS_EQUAL_I32(FOSSIL_FI_COLOR_ENABLE, color_enabled);
+    ASSUME_ITS_EQUAL_I32(FOSSIL_FI_STYLE_ENABLE, style_enabled);
 }
 
 // * * * * * * * * * * * * * * * * * * * * * * * *

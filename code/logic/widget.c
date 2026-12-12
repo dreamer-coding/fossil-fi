@@ -13,18 +13,18 @@
 #include <stdint.h>
 #include <errno.h>
 
-static void fossil_fi_widget_put_cell(fossil_fi_screen_t *screen,
-                                      int64_t y, int64_t x,
-                                      const fossil_fi_cell_t *cell)
+void fossil_fi_widget_put_cell(fossil_fi_screen_t *screen,
+                               int64_t y, int64_t x,
+                               const fossil_fi_cell_t *cell)
 {
     if (y < INT_MIN || y > INT_MAX || x < INT_MIN || x > INT_MAX) return;
     /* fossil_fi_screen_put applies the screen's actual row/column bounds. */
     fossil_fi_screen_put(screen, (int)y, (int)x, cell);
 }
 
-static void fossil_fi_widget_put_char(fossil_fi_screen_t *screen,
-                                      int y, int64_t x, uint32_t ch,
-                                      const fossil_fi_style_t *style)
+void fossil_fi_widget_put_char(fossil_fi_screen_t *screen,
+                               int y, int64_t x, uint32_t ch,
+                               const fossil_fi_style_t *style)
 {
     fossil_fi_cell_t cell;
     cell.codepoint = ch;
@@ -32,9 +32,9 @@ static void fossil_fi_widget_put_char(fossil_fi_screen_t *screen,
     fossil_fi_widget_put_cell(screen, y, x, &cell);
 }
 
-static void fossil_fi_widget_draw_frame(fossil_fi_screen_t *screen,
-                                        const fossil_fi_widget_t *w,
-                                        const fossil_fi_style_t *style)
+void fossil_fi_widget_draw_frame(fossil_fi_screen_t *screen,
+                                 const fossil_fi_widget_t *w,
+                                 const fossil_fi_style_t *style)
 {
     if (w->width < 2 || w->height < 2) return;
     int64_t right = (int64_t)w->x + w->width - 1;

@@ -62,12 +62,11 @@ FOSSIL_TEST(c_test_screen_clear) {
 
     fossil_fi_screen_clear(&screen, &fill);
 
-    ASSUME_ITS_TRUE(back[0].codepoint == 'X');
-    ASSUME_ITS_TRUE(back[1].codepoint == 'X');
-    ASSUME_ITS_TRUE(back[0].style.fg == fill.style.fg);
-    ASSUME_ITS_TRUE(back[1].style.attrs == fill.style.attrs);
-    ASSUME_ITS_TRUE(front[0].codepoint == 0);
-    ASSUME_ITS_TRUE(front[1].codepoint == 0);
+    ASSUME_ITS_EQUAL_U32(back[0].codepoint, 'X');
+    ASSUME_ITS_EQUAL_U32(back[1].codepoint, 'X');
+    ASSUME_ITS_EQUAL_I32(back[0].style.fg, fill.style.fg);
+    ASSUME_ITS_EQUAL_I32(back[1].style.attrs, fill.style.attrs);
+    ASSUME_ITS_ZERO_MEMORY(front, sizeof(front));
 }
 
 // Test: Putting a cell updates the requested back-buffer position.
@@ -85,9 +84,9 @@ FOSSIL_TEST(c_test_screen_put) {
 
     fossil_fi_screen_put(&screen, 1, 0, &cell);
 
-    ASSUME_ITS_TRUE(back[2].codepoint == 'A');
-    ASSUME_ITS_TRUE(back[2].style.fg == FOSSIL_FI_COLOR_GREEN);
-    ASSUME_ITS_TRUE(back[2].style.attrs == FOSSIL_FI_ATTR_BOLD);
+    ASSUME_ITS_EQUAL_U32(back[2].codepoint, 'A');
+    ASSUME_ITS_EQUAL_I32(back[2].style.fg, FOSSIL_FI_COLOR_GREEN);
+    ASSUME_ITS_EQUAL_I32(back[2].style.attrs, FOSSIL_FI_ATTR_BOLD);
 }
 
 // Test: Out-of-bounds positions do not modify the back buffer.
@@ -103,7 +102,7 @@ FOSSIL_TEST(c_test_screen_put_bounds) {
     fossil_fi_screen_put(&screen, -1, 0, &cell);
     fossil_fi_screen_put(&screen, 0, 1, &cell);
 
-    ASSUME_ITS_TRUE(back[0].codepoint == 0);
+    ASSUME_ITS_ZERO_MEMORY(back, sizeof(back));
 }
 
 // Test: Writing a string stores each character and applies its style.
@@ -120,11 +119,11 @@ FOSSIL_TEST(c_test_screen_puts) {
 
     fossil_fi_screen_puts(&screen, 0, 0, "Hi!", &style);
 
-    ASSUME_ITS_TRUE(back[0].codepoint == 'H');
-    ASSUME_ITS_TRUE(back[1].codepoint == 'i');
-    ASSUME_ITS_TRUE(back[2].codepoint == '!');
-    ASSUME_ITS_TRUE(back[1].style.fg == style.fg);
-    ASSUME_ITS_TRUE(back[1].style.attrs == style.attrs);
+    ASSUME_ITS_EQUAL_U32(back[0].codepoint, 'H');
+    ASSUME_ITS_EQUAL_U32(back[1].codepoint, 'i');
+    ASSUME_ITS_EQUAL_U32(back[2].codepoint, '!');
+    ASSUME_ITS_EQUAL_I32(back[1].style.fg, style.fg);
+    ASSUME_ITS_EQUAL_I32(back[1].style.attrs, style.attrs);
 }
 
 // * * * * * * * * * * * * * * * * * * * * * * * *

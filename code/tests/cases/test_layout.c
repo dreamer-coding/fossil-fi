@@ -49,11 +49,11 @@ FOSSIL_TEST(c_test_layout_create) {
 
     fossil_fi_layout_create(&layout, FOSSIL_FI_LAYOUT_HORIZONTAL, 2, 3, 40, 10);
 
-    ASSUME_ITS_TRUE(layout.kind == FOSSIL_FI_LAYOUT_HORIZONTAL);
-    ASSUME_ITS_TRUE(layout.x == 2);
-    ASSUME_ITS_TRUE(layout.y == 3);
-    ASSUME_ITS_TRUE(layout.width == 40);
-    ASSUME_ITS_TRUE(layout.height == 10);
+    ASSUME_ITS_EQUAL_I32(layout.kind, FOSSIL_FI_LAYOUT_HORIZONTAL);
+    ASSUME_ITS_EQUAL_I32(layout.x, 2);
+    ASSUME_ITS_EQUAL_I32(layout.y, 3);
+    ASSUME_ITS_EQUAL_I32(layout.width, 40);
+    ASSUME_ITS_EQUAL_I32(layout.height, 10);
 
     fossil_fi_layout_destroy(&layout);
 }
@@ -68,9 +68,9 @@ FOSSIL_TEST(c_test_layout_add) {
     fossil_fi_layout_add(&layout, &first);
     fossil_fi_layout_add(&layout, &second);
 
-    ASSUME_ITS_TRUE(layout.child_count == 2);
-    ASSUME_ITS_TRUE(layout.children[0] == &first);
-    ASSUME_ITS_TRUE(layout.children[1] == &second);
+    ASSUME_ITS_EQUAL_SIZE(layout.child_count, 2);
+    ASSUME_ITS_EQUAL_PTR(layout.children[0], &first);
+    ASSUME_ITS_EQUAL_PTR(layout.children[1], &second);
 
     fossil_fi_layout_destroy(&layout);
 }
@@ -90,8 +90,8 @@ FOSSIL_TEST(c_test_layout_reflow_linear) {
     fossil_fi_layout_reflow(&horizontal);
     fossil_fi_layout_reflow(&vertical);
 
-    ASSUME_ITS_TRUE(horizontal.child_count == 1);
-    ASSUME_ITS_TRUE(vertical.child_count == 1);
+    ASSUME_ITS_EQUAL_SIZE(horizontal.child_count, 1);
+    ASSUME_ITS_EQUAL_SIZE(vertical.child_count, 1);
 
     fossil_fi_layout_destroy(&horizontal);
     fossil_fi_layout_destroy(&vertical);
@@ -110,9 +110,9 @@ FOSSIL_TEST(c_test_layout_reflow_grid) {
     fossil_fi_layout_add(&layout, &second);
     fossil_fi_layout_reflow(&layout);
 
-    ASSUME_ITS_TRUE(layout.kind == FOSSIL_FI_LAYOUT_GRID);
-    ASSUME_ITS_TRUE(layout.columns == 2);
-    ASSUME_ITS_TRUE(layout.child_count == 2);
+    ASSUME_ITS_EQUAL_I32(layout.kind, FOSSIL_FI_LAYOUT_GRID);
+    ASSUME_ITS_EQUAL_I32(layout.columns, 2);
+    ASSUME_ITS_EQUAL_SIZE(layout.child_count, 2);
 
     fossil_fi_layout_destroy(&layout);
 }

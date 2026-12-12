@@ -48,11 +48,12 @@ FOSSIL_TEST(cpp_test_layout_create) {
     fossil::fi::Layout layout(FOSSIL_FI_LAYOUT_HORIZONTAL, 2, 3, 40, 10);
     fossil_fi_layout_t* handle = layout.handle();
 
-    ASSUME_ITS_TRUE(handle->kind == FOSSIL_FI_LAYOUT_HORIZONTAL);
-    ASSUME_ITS_TRUE(handle->x == 2);
-    ASSUME_ITS_TRUE(handle->y == 3);
-    ASSUME_ITS_TRUE(handle->width == 40);
-    ASSUME_ITS_TRUE(handle->height == 10);
+    ASSUME_NOT_CNULL(handle);
+    ASSUME_ITS_EQUAL_I32(handle->kind, FOSSIL_FI_LAYOUT_HORIZONTAL);
+    ASSUME_ITS_EQUAL_I32(handle->x, 2);
+    ASSUME_ITS_EQUAL_I32(handle->y, 3);
+    ASSUME_ITS_EQUAL_I32(handle->width, 40);
+    ASSUME_ITS_EQUAL_I32(handle->height, 10);
 }
 
 // Test: Adding children stores their pointers in insertion order.
@@ -65,9 +66,10 @@ FOSSIL_TEST(cpp_test_layout_add) {
     layout.add(&second);
     fossil_fi_layout_t* handle = layout.handle();
 
-    ASSUME_ITS_TRUE(handle->child_count == 2);
-    ASSUME_ITS_TRUE(handle->children[0] == &first);
-    ASSUME_ITS_TRUE(handle->children[1] == &second);
+    ASSUME_NOT_CNULL(handle);
+    ASSUME_ITS_EQUAL_SIZE(handle->child_count, 2);
+    ASSUME_ITS_EQUAL_PTR(handle->children[0], &first);
+    ASSUME_ITS_EQUAL_PTR(handle->children[1], &second);
 }
 
 // Test: Reflow can be invoked for horizontal and vertical layouts.
@@ -83,8 +85,8 @@ FOSSIL_TEST(cpp_test_layout_reflow_linear) {
     horizontal.reflow();
     vertical.reflow();
 
-    ASSUME_ITS_TRUE(horizontal.handle()->child_count == 1);
-    ASSUME_ITS_TRUE(vertical.handle()->child_count == 1);
+    ASSUME_ITS_EQUAL_SIZE(horizontal.handle()->child_count, 1);
+    ASSUME_ITS_EQUAL_SIZE(vertical.handle()->child_count, 1);
 }
 
 // Test: Grid layouts retain their column configuration through reflow.
@@ -99,9 +101,9 @@ FOSSIL_TEST(cpp_test_layout_reflow_grid) {
     layout.add(&second);
     layout.reflow();
 
-    ASSUME_ITS_TRUE(layout.handle()->kind == FOSSIL_FI_LAYOUT_GRID);
-    ASSUME_ITS_TRUE(layout.handle()->columns == 2);
-    ASSUME_ITS_TRUE(layout.handle()->child_count == 2);
+    ASSUME_ITS_EQUAL_I32(layout.handle()->kind, FOSSIL_FI_LAYOUT_GRID);
+    ASSUME_ITS_EQUAL_I32(layout.handle()->columns, 2);
+    ASSUME_ITS_EQUAL_SIZE(layout.handle()->child_count, 2);
 }
 
 // * * * * * * * * * * * * * * * * * * * * * * * *

@@ -32,6 +32,7 @@ typedef struct fossil_fi_terminal_platform_state {
 #else
     struct termios original_input_mode;
     int input_mode_saved;
+    int input_mode_unavailable;
 #endif
 } fossil_fi_terminal_platform_state_t;
 
@@ -119,8 +120,14 @@ int32_t fossil_fi_terminal_set_raw(fossil_fi_terminal_t *this_term, bool enable)
     if (!state) return -1;
     if (enable && !this_term->raw_mode) {
         if (!state->input_mode_saved) {
-            if (tcgetattr(STDIN_FILENO, &state->original_input_mode) != 0)
-                return -1;
+            if (tcgetattr(STDIN_FILENO, &state->original_input_mode) != 0) {
+                /* Non-interactive stdin has no terminal mode to change. Treat
+                 * raw mode as a successful no-op so callers can use the same
+                 * lifecycle in terminals and redirected/test environments. */
+                state->input_mode_unavailable = 1;
+                this_term->raw_mode = true;
+                return 0;
+            }
             state->input_mode_saved = 1;
         }
         struct termios raw = state->original_input_mode;
@@ -130,9 +137,11 @@ int32_t fossil_fi_terminal_set_raw(fossil_fi_terminal_t *this_term, bool enable)
         raw.c_cc[VTIME] = 0;
         if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) return -1;
         this_term->raw_mode = true;
-    } else if (!enable && this_term->raw_mode && state->input_mode_saved) {
-        if (tcsetattr(STDIN_FILENO, TCSANOW, &state->original_input_mode) != 0)
+    } else if (!enable && this_term->raw_mode) {
+        if (state->input_mode_saved &&
+            tcsetattr(STDIN_FILENO, TCSANOW, &state->original_input_mode) != 0)
             return -1;
+        state->input_mode_unavailable = 0;
         this_term->raw_mode = false;
     }
 #endif

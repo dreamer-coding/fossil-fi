@@ -25,6 +25,10 @@ static int cells_equal(const fossil_fi_cell_t *a, const fossil_fi_cell_t *b)
 
 static void update_dirty(fossil_fi_screen_t *screen)
 {
+    if (!screen->front || !screen->back) {
+        screen->dirty = screen->back != NULL;
+        return;
+    }
     size_t cells = (size_t)screen->rows * (size_t)screen->cols;
     screen->dirty = false;
     for (size_t i = 0; i < cells; ++i) {
@@ -144,7 +148,7 @@ int32_t fossil_fi_screen_resize(fossil_fi_screen_t *screen)
 void fossil_fi_screen_clear(fossil_fi_screen_t *screen,
                             const fossil_fi_cell_t *fill)
 {
-    if (!screen || !screen->front || !screen->back) return;
+    if (!screen || !screen->back || screen->rows <= 0 || screen->cols <= 0) return;
     fossil_fi_cell_t c = fill ? *fill : empty_cell();
     size_t n = (size_t)screen->rows * (size_t)screen->cols;
     for (size_t i = 0; i < n; ++i)
@@ -156,13 +160,17 @@ void fossil_fi_screen_put(fossil_fi_screen_t *screen,
                           int row, int col,
                           const fossil_fi_cell_t *cell)
 {
-    if (!screen || !screen->front || !screen->back || !cell) return;
+    if (!screen || !screen->back || !cell) return;
     if (row < 0 || col < 0 || row >= screen->rows || col >= screen->cols)
         return;
     size_t index = (size_t)row * (size_t)screen->cols + (size_t)col;
     screen->back[index] = *cell;
-    screen->dirty = !cells_equal(&screen->front[index], &screen->back[index]);
-    if (!screen->dirty) update_dirty(screen);
+    if (!screen->front) {
+        screen->dirty = true;
+    } else {
+        screen->dirty = !cells_equal(&screen->front[index], &screen->back[index]);
+        if (!screen->dirty) update_dirty(screen);
+    }
 }
 
 void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
@@ -170,7 +178,7 @@ void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
                            const char *str,
                            const fossil_fi_style_t *style)
 {
-    if (!screen || !str || row < 0 || col < 0) return;
+    if (!screen || !screen->back || !str || row < 0 || col < 0) return;
     fossil_fi_style_t s;
     if (style) s = *style;
     else fossil_fi_style_reset(&s);

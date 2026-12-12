@@ -57,14 +57,15 @@ FOSSIL_TEST(cpp_test_screen_clear) {
     screen.clear(&fill);
 
     for (int i = 0; i < screen.rows() * screen.cols(); ++i) {
-        ASSUME_ITS_TRUE(handle->back[i].codepoint == 'X');
-        ASSUME_ITS_TRUE(handle->back[i].style.fg == fill.style.fg);
-        ASSUME_ITS_TRUE(handle->back[i].style.attrs == fill.style.attrs);
+        ASSUME_ITS_EQUAL_U32(handle->back[i].codepoint, 'X');
+        ASSUME_ITS_EQUAL_U32(handle->back[i].style.fg, fill.style.fg);
+        ASSUME_ITS_EQUAL_U32(handle->back[i].style.bg, fill.style.bg);
+        ASSUME_ITS_EQUAL_U32(handle->back[i].style.attrs, fill.style.attrs);
     }
-    ASSUME_ITS_TRUE(handle->front[0].codepoint == front_before.codepoint);
-    ASSUME_ITS_TRUE(handle->front[0].style.fg == front_before.style.fg);
-    ASSUME_ITS_TRUE(handle->front[0].style.bg == front_before.style.bg);
-    ASSUME_ITS_TRUE(handle->front[0].style.attrs == front_before.style.attrs);
+    ASSUME_ITS_EQUAL_U32(handle->front[0].codepoint, front_before.codepoint);
+    ASSUME_ITS_EQUAL_U32(handle->front[0].style.fg, front_before.style.fg);
+    ASSUME_ITS_EQUAL_U32(handle->front[0].style.bg, front_before.style.bg);
+    ASSUME_ITS_EQUAL_U32(handle->front[0].style.attrs, front_before.style.attrs);
 }
 
 // Test: Putting a cell updates the requested back-buffer position.
@@ -78,9 +79,9 @@ FOSSIL_TEST(cpp_test_screen_put) {
 
     screen.put(0, 0, cell);
 
-    ASSUME_ITS_TRUE(screen.handle()->back[0].codepoint == 'A');
-    ASSUME_ITS_TRUE(screen.handle()->back[0].style.fg == FOSSIL_FI_COLOR_GREEN);
-    ASSUME_ITS_TRUE(screen.handle()->back[0].style.attrs == FOSSIL_FI_ATTR_BOLD);
+    ASSUME_ITS_EQUAL_U32(screen.handle()->back[0].codepoint, 'A');
+    ASSUME_ITS_EQUAL_U32(screen.handle()->back[0].style.fg, FOSSIL_FI_COLOR_GREEN);
+    ASSUME_ITS_EQUAL_U32(screen.handle()->back[0].style.attrs, FOSSIL_FI_ATTR_BOLD);
 }
 
 // Test: Out-of-bounds positions do not modify the back buffer.
@@ -98,10 +99,10 @@ FOSSIL_TEST(cpp_test_screen_put_bounds) {
     screen.put(screen.rows(), 0, cell);
     screen.put(0, screen.cols(), cell);
 
-    ASSUME_ITS_TRUE(handle->back[0].codepoint == original.codepoint);
-    ASSUME_ITS_TRUE(handle->back[0].style.fg == original.style.fg);
-    ASSUME_ITS_TRUE(handle->back[0].style.bg == original.style.bg);
-    ASSUME_ITS_TRUE(handle->back[0].style.attrs == original.style.attrs);
+    ASSUME_ITS_EQUAL_U32(handle->back[0].codepoint, original.codepoint);
+    ASSUME_ITS_EQUAL_U32(handle->back[0].style.fg, original.style.fg);
+    ASSUME_ITS_EQUAL_U32(handle->back[0].style.bg, original.style.bg);
+    ASSUME_ITS_EQUAL_U32(handle->back[0].style.attrs, original.style.attrs);
 }
 
 // Test: Writing a string stores each character and applies its style.
@@ -112,14 +113,14 @@ FOSSIL_TEST(cpp_test_screen_puts) {
 
     screen.puts(0, 0, "Hi!", style);
 
-    ASSUME_ITS_TRUE(screen.handle()->back[0].codepoint == 'H');
+    ASSUME_ITS_EQUAL_U32(screen.handle()->back[0].codepoint, 'H');
     if (screen.cols() > 1) {
-        ASSUME_ITS_TRUE(screen.handle()->back[1].codepoint == 'i');
-        ASSUME_ITS_TRUE(screen.handle()->back[1].style.fg == style.handle()->fg);
-        ASSUME_ITS_TRUE(screen.handle()->back[1].style.attrs == style.handle()->attrs);
+        ASSUME_ITS_EQUAL_U32(screen.handle()->back[1].codepoint, 'i');
+        ASSUME_ITS_EQUAL_U32(screen.handle()->back[1].style.fg, style.handle()->fg);
+        ASSUME_ITS_EQUAL_U32(screen.handle()->back[1].style.attrs, style.handle()->attrs);
     }
     if (screen.cols() > 2) {
-        ASSUME_ITS_TRUE(screen.handle()->back[2].codepoint == '!');
+        ASSUME_ITS_EQUAL_U32(screen.handle()->back[2].codepoint, '!');
     }
 }
 
