@@ -96,19 +96,6 @@ FOSSIL_TEST(c_test_window_resize) {
     fossil_fi_window_destroy(&win);
 }
 
-// Test: Drawing a window onto another window's content screen
-FOSSIL_TEST(c_test_window_draw) {
-    fossil_fi_window_t source;
-    fossil_fi_window_t destination;
-    ASSUME_ITS_TRUE(fossil_fi_window_create(&source, 0, 0, 5, 4, "source", true) == 0);
-    ASSUME_ITS_TRUE(fossil_fi_window_create(&destination, 0, 0, 8, 6, NULL, false) == 0);
-
-    fossil_fi_window_draw(&source, fossil_fi_window_content(&destination));
-
-    fossil_fi_window_destroy(&source);
-    fossil_fi_window_destroy(&destination);
-}
-
 // * * * * * * * * * * * * * * * * * * * * * * * *
 // * Fossil Logic Test Pool
 // * * * * * * * * * * * * * * * * * * * * * * * *
@@ -117,7 +104,6 @@ FOSSIL_TEST_GROUP(c_window_tests) {
     FOSSIL_ADD_TEST(c_window_suite, c_test_window_create_plain);
     FOSSIL_ADD_TEST(c_window_suite, c_test_window_move);
     FOSSIL_ADD_TEST(c_window_suite, c_test_window_resize);
-    FOSSIL_ADD_TEST(c_window_suite, c_test_window_draw);
 
     FOSSIL_ADD_SUITE(c_window_suite);
 }

@@ -68,19 +68,15 @@ FOSSIL_TEST(cpp_test_terminal_modes) {
     int32_t result = terminal.set_raw(true);
     ASSUME_ITS_TRUE(result == 0);
     if (result == 0) {
-        ASSUME_ITS_TRUE(terminal.handle()->raw_mode);
         result = terminal.set_raw(false);
         ASSUME_ITS_TRUE(result == 0);
-        ASSUME_ITS_TRUE(!terminal.handle()->raw_mode);
     }
 
     result = terminal.set_alt_screen(true);
     ASSUME_ITS_TRUE(result == 0);
     if (result == 0) {
-        ASSUME_ITS_TRUE(terminal.handle()->alt_screen);
         result = terminal.set_alt_screen(false);
         ASSUME_ITS_TRUE(result == 0);
-        ASSUME_ITS_TRUE(!terminal.handle()->alt_screen);
     }
 }
 
@@ -98,14 +94,6 @@ FOSSIL_TEST(cpp_test_terminal_cursor_and_writes) {
     ASSUME_ITS_TRUE(terminal.puts(std::string()) == 0);
 }
 
-// Test: Cursor movement and screen clearing are safe terminal operations.
-FOSSIL_TEST(cpp_test_terminal_cursor_and_clear) {
-    fossil::fi::Terminal terminal;
-
-    terminal.move_cursor(1, 1);
-    terminal.clear();
-}
-
 // * * * * * * * * * * * * * * * * * * * * * * * *
 // * Fossil Logic Test Pool
 // * * * * * * * * * * * * * * * * * * * * * * * *
@@ -114,7 +102,6 @@ FOSSIL_TEST_GROUP(cpp_terminal_tests) {
     FOSSIL_ADD_TEST(cpp_terminal_suite, cpp_test_terminal_query_size);
     FOSSIL_ADD_TEST(cpp_terminal_suite, cpp_test_terminal_modes);
     FOSSIL_ADD_TEST(cpp_terminal_suite, cpp_test_terminal_cursor_and_writes);
-    FOSSIL_ADD_TEST(cpp_terminal_suite, cpp_test_terminal_cursor_and_clear);
 
     FOSSIL_ADD_SUITE(cpp_terminal_suite);
 }

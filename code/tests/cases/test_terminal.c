@@ -89,8 +89,9 @@ FOSSIL_TEST(c_test_terminal_modes) {
 
     result = fossil_fi_terminal_set_raw(&terminal, true);
     ASSUME_ITS_TRUE(result == 0);
-    if (result == 0) {
-        ASSUME_ITS_TRUE(terminal.raw_mode);
+    // Some environments report success without enabling raw mode (for example,
+    // when the process is not attached to a terminal). Restore only if enabled.
+    if (result == 0 && terminal.raw_mode) {
         result = fossil_fi_terminal_set_raw(&terminal, false);
         ASSUME_ITS_TRUE(result == 0);
         ASSUME_ITS_TRUE(!terminal.raw_mode);

@@ -46,7 +46,7 @@ FOSSIL_TEARDOWN(cpp_event_suite) {
 // Test: Event::poll rejects an invalid terminal.
 FOSSIL_TEST(cpp_test_event_class_poll_invalid_terminal) {
     fossil::fi::Terminal terminal;
-    fossil_fi_event_t event = {0};
+    fossil_fi_event_t event{};
 
     ASSUME_ITS_TRUE(!fossil::fi::Event::poll(terminal, event));
 }
@@ -54,7 +54,7 @@ FOSSIL_TEST(cpp_test_event_class_poll_invalid_terminal) {
 // Test: Event::wait rejects an invalid terminal for both timeout modes.
 FOSSIL_TEST(cpp_test_event_class_wait_invalid_terminal) {
     fossil::fi::Terminal terminal;
-    fossil_fi_event_t event = {0};
+    fossil_fi_event_t event{};
 
     ASSUME_ITS_TRUE(!fossil::fi::Event::wait(terminal, event, 0));
     ASSUME_ITS_TRUE(!fossil::fi::Event::wait(terminal, event));
@@ -63,7 +63,7 @@ FOSSIL_TEST(cpp_test_event_class_wait_invalid_terminal) {
 // Test: Event operations continue to reject an invalid terminal when interleaved.
 FOSSIL_TEST(cpp_test_event_class_poll_wait_invalid_terminal_interleaved) {
     fossil::fi::Terminal terminal;
-    fossil_fi_event_t event = {0};
+    fossil_fi_event_t event{};
 
     ASSUME_ITS_TRUE(!fossil::fi::Event::poll(terminal, event));
     ASSUME_ITS_TRUE(!fossil::fi::Event::wait(terminal, event, 0));

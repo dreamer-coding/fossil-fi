@@ -58,8 +58,8 @@ FOSSIL_TEST(cpp_test_layout_create) {
 // Test: Adding children stores their pointers in insertion order.
 FOSSIL_TEST(cpp_test_layout_add) {
     fossil::fi::Layout layout(FOSSIL_FI_LAYOUT_HORIZONTAL, 0, 0, 20, 5);
-    fossil_fi_widget_t first = {0};
-    fossil_fi_widget_t second = {0};
+    fossil_fi_widget_t first = {};
+    fossil_fi_widget_t second = {};
 
     layout.add(&first);
     layout.add(&second);
@@ -74,8 +74,8 @@ FOSSIL_TEST(cpp_test_layout_add) {
 FOSSIL_TEST(cpp_test_layout_reflow_linear) {
     fossil::fi::Layout horizontal(FOSSIL_FI_LAYOUT_HORIZONTAL, 1, 2, 30, 8);
     fossil::fi::Layout vertical(FOSSIL_FI_LAYOUT_VERTICAL, 3, 4, 12, 24);
-    fossil_fi_widget_t horizontal_child = {0};
-    fossil_fi_widget_t vertical_child = {0};
+    fossil_fi_widget_t horizontal_child = {};
+    fossil_fi_widget_t vertical_child = {};
 
     horizontal.add(&horizontal_child);
     vertical.add(&vertical_child);
@@ -90,8 +90,8 @@ FOSSIL_TEST(cpp_test_layout_reflow_linear) {
 // Test: Grid layouts retain their column configuration through reflow.
 FOSSIL_TEST(cpp_test_layout_reflow_grid) {
     fossil::fi::Layout layout(FOSSIL_FI_LAYOUT_GRID, 0, 0, 20, 10);
-    fossil_fi_widget_t first = {0};
-    fossil_fi_widget_t second = {0};
+    fossil_fi_widget_t first = {};
+    fossil_fi_widget_t second = {};
 
     layout.handle()->columns = 2;
     layout.handle()->gap = 1;

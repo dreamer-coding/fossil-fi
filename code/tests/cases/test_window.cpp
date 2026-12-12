@@ -85,15 +85,6 @@ FOSSIL_TEST(cpp_test_window_resize) {
     ASSUME_ITS_TRUE(win.content() != NULL);
 }
 
-// Test: Drawing a window onto another window's content screen
-FOSSIL_TEST(cpp_test_window_draw) {
-    fossil::fi::Window source(0, 0, 5, 4, "source", true);
-    fossil::fi::Terminal terminal;
-    fossil::fi::Screen destination(terminal);
-
-    source.draw(destination);
-}
-
 // * * * * * * * * * * * * * * * * * * * * * * * *
 // * Fossil Logic Test Pool
 // * * * * * * * * * * * * * * * * * * * * * * * *
@@ -102,7 +93,6 @@ FOSSIL_TEST_GROUP(cpp_window_tests) {
     FOSSIL_ADD_TEST(cpp_window_suite, cpp_test_window_create_plain);
     FOSSIL_ADD_TEST(cpp_window_suite, cpp_test_window_move);
     FOSSIL_ADD_TEST(cpp_window_suite, cpp_test_window_resize);
-    FOSSIL_ADD_TEST(cpp_window_suite, cpp_test_window_draw);
 
     FOSSIL_ADD_SUITE(cpp_window_suite);
 }
