@@ -29,6 +29,7 @@ typedef struct fossil_fi_terminal_platform_state {
     DWORD original_output_mode;
     int input_mode_saved;
     int output_mode_changed;
+    int input_mode_unavailable;
 #else
     struct termios original_input_mode;
     int input_mode_saved;
@@ -105,22 +106,40 @@ int32_t fossil_fi_terminal_set_raw(fossil_fi_terminal_t *this_term, bool enable)
     if (!this_term) return -1;
 #if defined(_WIN32) || defined(_WIN64)
     fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
-    if (!state || !state->input || state->input == INVALID_HANDLE_VALUE) return -1;
+    if (!state) return -1;
 
     if (enable && !this_term->raw_mode) {
+        if (!state->input || state->input == INVALID_HANDLE_VALUE) {
+            state->input_mode_unavailable = 1;
+            this_term->raw_mode = true;
+            return 0;
+        }
         if (!state->input_mode_saved) {
-            if (!GetConsoleMode(state->input, &state->original_input_mode))
-                return -1;
+            if (!GetConsoleMode(state->input, &state->original_input_mode)) {
+                /* Redirected or pipe-based input has no console mode to edit.
+                 * Match the POSIX behaviour and keep the no-op lifecycle safe. */
+                state->input_mode_unavailable = 1;
+                this_term->raw_mode = true;
+                return 0;
+            }
             state->input_mode_saved = 1;
         }
 
         DWORD raw_mode = state->original_input_mode;
         raw_mode &= ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
         raw_mode |= ENABLE_VIRTUAL_TERMINAL_INPUT;
-        if (!SetConsoleMode(state->input, raw_mode)) return -1;
+        if (!SetConsoleMode(state->input, raw_mode)) {
+            state->input_mode_unavailable = 1;
+            this_term->raw_mode = true;
+            return 0;
+        }
+        state->input_mode_unavailable = 0;
         this_term->raw_mode = true;
-    } else if (!enable && this_term->raw_mode && state->input_mode_saved) {
-        if (!SetConsoleMode(state->input, state->original_input_mode)) return -1;
+    } else if (!enable && this_term->raw_mode) {
+        if (state->input_mode_saved && !state->input_mode_unavailable) {
+            if (!SetConsoleMode(state->input, state->original_input_mode)) return -1;
+        }
+        state->input_mode_unavailable = 0;
         this_term->raw_mode = false;
     }
 #else
@@ -206,6 +225,27 @@ int32_t fossil_fi_terminal_query_size(fossil_fi_terminal_t *this_term)
         if (isatty(fds[i]) && ioctl(fds[i], TIOCGWINSZ, &ws) == 0 &&
             ws.ws_col > 0 && ws.ws_row > 0) {
             this_term->cols = ws.ws_col;
+#if defined(_WIN32) || defined(_WIN64)
+    fossil_fi_terminal_platform_state_t *state = terminal_state(this_term);
+    HANDLE output = state ? state->output : GetStdHandle(STD_OUTPUT_HANDLE);
+    if (output && output != INVALID_HANDLE_VALUE) {
+        size_t offset = 0;
+        while (offset < len) {
+            DWORD chunk = (DWORD)((len - offset > 65535) ? 65535 : (len - offset));
+            DWORD written = 0;
+            if (GetFileType(output) == FILE_TYPE_CHAR) {
+                if (!WriteConsoleA(output, data + offset, chunk, &written, NULL))
+                    return -1;
+            } else {
+                if (!WriteFile(output, data + offset, chunk, &written, NULL))
+                    return -1;
+            }
+            if (written == 0) return -1;
+            offset += (size_t)written;
+        }
+        return 0;
+    }
+#endif
             this_term->rows = ws.ws_row;
             return 0;
         }
