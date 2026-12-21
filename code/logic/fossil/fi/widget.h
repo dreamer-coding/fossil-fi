@@ -42,7 +42,8 @@ typedef enum {
     FOSSIL_FI_WIDGET_TABS,      /**< Tab strip with notebook panels. */
     FOSSIL_FI_WIDGET_TREE,      /**< Expandable outline/tree nodes. */
     FOSSIL_FI_WIDGET_GAUGE,     /**< Determinate or indeterminate gauge. */
-    FOSSIL_FI_WIDGET_SPINNER    /**< Indeterminate animated progress indicator. */
+    FOSSIL_FI_WIDGET_SPINNER,   /**< Indeterminate animated progress indicator. */
+    FOSSIL_FI_WIDGET_PROMPT     /**< Message + single-line input + OK/Cancel. */
 } fossil_fi_widget_type_t;
 
 /** Orientation for scrollbars and related controls. */
@@ -67,6 +68,17 @@ typedef enum {
     FOSSIL_FI_DIALOG_RESULT_YES,
     FOSSIL_FI_DIALOG_RESULT_NO
 } fossil_fi_dialog_result_t;
+
+/** Frame drawing styles for a more dimensional ("3D") look. */
+typedef enum {
+    FOSSIL_FI_FRAME_ASCII = 0,   /**< Classic + - | corners. */
+    FOSSIL_FI_FRAME_SINGLE,      /**< Light box-drawing ┌─┐│└┘. */
+    FOSSIL_FI_FRAME_DOUBLE,      /**< Double-line ╔═╗║╚╝. */
+    FOSSIL_FI_FRAME_ROUNDED,     /**< Rounded ╭─╮│╰╯. */
+    FOSSIL_FI_FRAME_HEAVY,       /**< Heavy ┏━┓┃┗┛. */
+    FOSSIL_FI_FRAME_SHADOWED     /**< Single-line frame plus dim shadow. */
+} fossil_fi_frame_style_t;
+
 
 /** A caller-owned/retained tree node used by the tree widget. */
 typedef struct fossil_fi_tree_node {
@@ -109,7 +121,16 @@ struct fossil_fi_widget {
         struct { char **items; int count; int selected; } menu; /**< Caller-owned compatibility data. */
         struct { char *buffer; size_t capacity; size_t length; int cursor; int scroll_x; int scroll_y; bool word_wrap; } textbox;
         struct { fossil_fi_scrollbar_orientation_t orientation; int value; int max; int viewport; bool horizontal; } scrollbar;
-        struct { char *title; char *message; fossil_fi_dialog_buttons_t buttons; fossil_fi_dialog_result_t result; bool modal; } dialog;
+        struct {
+            char *title;                          /**< Owned dialog title. */
+            char *message;                        /**< Owned dialog message body. */
+            fossil_fi_dialog_buttons_t buttons;   /**< Preset button set when custom_count == 0. */
+            fossil_fi_dialog_result_t result;     /**< Last confirmed result. */
+            bool modal;                           /**< Application-defined modal flag. */
+            int selected;                         /**< Currently highlighted button index. */
+            char **custom_labels;                 /**< Optional caller-owned multi-option labels. */
+            int custom_count;                     /**< Number of custom labels; 0 uses presets. */
+        } dialog;
         struct { char **headers; char ***rows; int column_count; int row_count; int selected_row; int selected_column; int sort_column; bool sort_ascending; } table;
         struct { char **labels; int count; int selected; } radio;
         struct { int value; int min; int max; int step; bool mouse_enabled; } slider;
@@ -118,6 +139,17 @@ struct fossil_fi_widget {
         struct { char **titles; int count; int selected; } tabs;
         struct { fossil_fi_tree_node_t *root; int selected; int scroll_y; } tree;
         struct { int value; int max; int frame; bool indeterminate; } gauge;
+        struct { int frame; } spinner; /**< Current spinner frame index. */
+        struct {
+            char *message;                        /**< Owned prompt message. */
+            char *buffer;                         /**< Owned input buffer. */
+            size_t capacity;                      /**< Buffer capacity. */
+            size_t length;                        /**< Current text length. */
+            int cursor;                           /**< Cursor position in buffer. */
+            bool password;                        /**< Mask input characters when true. */
+            fossil_fi_dialog_result_t result;     /**< OK or CANCEL when confirmed. */
+            int selected;                         /**< 0 = OK, 1 = Cancel. */
+        } prompt;
     } data;
 };
 
@@ -417,6 +449,50 @@ void fossil_fi_widget_put_char(fossil_fi_screen_t *screen,
 void fossil_fi_widget_draw_frame(fossil_fi_screen_t *screen,
                                  const fossil_fi_widget_t *w,
                                  const fossil_fi_style_t *style);
+
+/**
+ * @brief Draw a widget frame using a named frame style (optional shadow).
+ * @param screen Destination screen.
+ * @param w Widget whose bounds define the frame.
+ * @param style Base style for frame cells.
+ * @param frame_style Box-drawing / ASCII / shadowed variant.
+ * @param shadow When true (or frame_style is SHADOWED), draw a dim offset shadow.
+ * @return Nothing. Frames are omitted unless width and height are at least 2.
+ */
+void fossil_fi_widget_draw_frame_ex(fossil_fi_screen_t *screen,
+                                    const fossil_fi_widget_t *w,
+                                    const fossil_fi_style_t *style,
+                                    fossil_fi_frame_style_t frame_style,
+                                    bool shadow);
+
+/**
+ * @brief Assign caller-owned custom multi-option labels to a dialog.
+ * @param w Dialog widget to update; null or non-dialog is ignored.
+ * @param labels Array of option strings; null clears custom labels.
+ * @param count Number of labels; values < 1 clear custom labels.
+ * @return 0 on success, -1 for invalid widget type.
+ * @note Labels remain caller-owned. selected is clamped to a valid index.
+ */
+int32_t fossil_fi_widget_dialog_set_options(fossil_fi_widget_t *w,
+                                            char **labels, int count);
+
+/**
+ * @brief Create a prompt dialog (message + input + OK/Cancel).
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Prompt width in cells; must be at least 10.
+ * @param height Prompt height in cells; must be at least 5.
+ * @param message Prompt message text to copy, or null.
+ * @param default_text Initial input text to copy, or null.
+ * @param password When true, draw input characters as '*'.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_prompt_create(fossil_fi_widget_t *w,
+                                       int x, int y, int width, int height,
+                                       const char *message,
+                                       const char *default_text,
+                                       bool password);
 
 /**
  * @brief Display a simple terminal menu and return the zero-based choice index.
@@ -750,6 +826,21 @@ namespace fossil::fi {
         static void draw_frame(fossil_fi_screen_t& screen, const fossil_fi_widget_t& w,
                                const fossil_fi_style_t& style) {
             fossil_fi_widget_draw_frame(&screen, &w, &style);
+        }
+        static void draw_frame_ex(fossil_fi_screen_t& screen, const fossil_fi_widget_t& w,
+                                  const fossil_fi_style_t& style,
+                                  fossil_fi_frame_style_t frame_style, bool shadow = false) {
+            fossil_fi_widget_draw_frame_ex(&screen, &w, &style, frame_style, shadow);
+        }
+        static int32_t prompt(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                              const std::string& message, const std::string& default_text,
+                              bool password = false) {
+            return fossil_fi_widget_prompt_create(&w, x, y, width, height,
+                                                 message.c_str(), default_text.c_str(),
+                                                 password);
+        }
+        static int32_t dialog_set_options(fossil_fi_widget_t& w, char **labels, int count) {
+            return fossil_fi_widget_dialog_set_options(&w, labels, count);
         }
 
         /**

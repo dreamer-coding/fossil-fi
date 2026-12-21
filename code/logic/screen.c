@@ -215,18 +215,64 @@ void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
     else fossil_fi_style_reset(&s);
 
     int c = col;
-    for (const char *p = str; *p && row < screen->rows; ++p) {
+    const char *p = str;
+    while (*p && row < screen->rows) {
         if (*p == '\n') {
-            row++;
+            ++row;
             c = col;
+            ++p;
             continue;
         }
+
+        /* Decode one UTF-8 scalar; malformed bytes become U+FFFD. */
+        uint32_t cp = 0;
+        int32_t consumed = fossil_fi_utf8_decode(p, &cp);
+        if (consumed <= 0) {
+            cp = 0xFFFDu;
+            consumed = 1;
+        }
+        p += consumed;
+
+        /* Skip zero-width / non-printing controls other than TAB. */
+        int32_t width = fossil_fi_wcwidth(cp);
+        if (cp == (uint32_t)'\t') {
+            int next = (c + 8) & ~7;
+            if (next > screen->cols) next = screen->cols;
+            while (c < next) {
+                fossil_fi_cell_t cell;
+                cell.codepoint = (uint32_t)' ';
+                cell.style = s;
+                fossil_fi_screen_put(screen, row, c, &cell);
+                ++c;
+            }
+            continue;
+        }
+        if (width <= 0) {
+            /* Combining marks attach to the previous cell when possible. */
+            if (width == 0 && c > col) {
+                /* Leave grid as-is; terminal will compose if supported.
+                 * Store mark in previous cell by appending is not possible in
+                 * a single-codepoint cell model, so drop silently. */
+            }
+            continue;
+        }
+
         if (c >= screen->cols) break;
+        if (c + width > screen->cols) break;
+
         fossil_fi_cell_t cell;
-        cell.codepoint = (uint32_t)(unsigned char)*p;
+        cell.codepoint = cp;
         cell.style = s;
         fossil_fi_screen_put(screen, row, c, &cell);
-        c++;
+
+        /* Reserve following columns for wide glyphs so layout stays aligned. */
+        for (int w = 1; w < width; ++w) {
+            fossil_fi_cell_t cont;
+            cont.codepoint = 0; /* width-continuation sentinel */
+            cont.style = s;
+            fossil_fi_screen_put(screen, row, c + w, &cont);
+        }
+        c += width;
     }
 }
 
@@ -260,9 +306,15 @@ int32_t fossil_fi_screen_refresh(fossil_fi_screen_t *screen)
                     fossil_fi_terminal_puts(screen->this_term, ansi);
                     last = cell->style;
                 }
-                char encoded[4];
-                size_t encoded_length = utf8_encode(cell->codepoint, encoded);
-                fossil_fi_terminal_write(screen->this_term, encoded, encoded_length);
+                /* codepoint 0 is a wide-glyph continuation cell: emit a space
+                 * so the cursor advances without a visible double character. */
+                if (cell->codepoint == 0) {
+                    fossil_fi_terminal_write(screen->this_term, " ", 1);
+                } else {
+                    char encoded[4];
+                    size_t encoded_length = utf8_encode(cell->codepoint, encoded);
+                    fossil_fi_terminal_write(screen->this_term, encoded, encoded_length);
+                }
                 screen->front[index] = *cell;
                 ++c;
             }

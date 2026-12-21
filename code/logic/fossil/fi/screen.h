@@ -173,8 +173,10 @@ void fossil_fi_screen_put(fossil_fi_screen_t *screen,
  * @param style Style applied to each written cell, or NULL for reset style.
  * @return None.
  * @note Writing stops at the NUL terminator or screen bounds. A newline advances
- *       to the next row and resets to the original starting column. Input bytes
- *       are stored as codepoints; invalid arguments are ignored.
+ *       to the next row and resets to the original starting column. Input is
+ *       decoded as UTF-8 into Unicode code points (malformed sequences become
+ *       U+FFFD). Combining marks are skipped in the cell grid; wide glyphs
+ *       reserve following columns. Tabs expand to 8-column stops.
  */
 void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
                            int row, int col,
@@ -188,7 +190,8 @@ void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
  *         on invalid or unallocated state.
  * @note Resets terminal style, emits only contiguous changed cells by row,
  *       moves the cursor for each run, updates style and front-buffer state,
- *       and recalculates dirty. Codepoints outside ASCII are emitted as '?'.
+ *       and recalculates dirty. Each code point is written as UTF-8 (invalid
+ *       scalars become U+FFFD). Wide-glyph continuation cells emit a space.
  */
 int32_t fossil_fi_screen_refresh(fossil_fi_screen_t *screen);
 
