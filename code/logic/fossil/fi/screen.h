@@ -28,6 +28,14 @@ typedef struct fossil_fi_cell {
     fossil_fi_style_t style;
 } fossil_fi_cell_t;
 
+typedef struct fossil_fi_damage {
+    int  top;
+    int  left;
+    int  bottom; /* exclusive */
+    int  right;  /* exclusive */
+    bool valid;
+} fossil_fi_damage_t;
+
 typedef struct fossil_fi_screen {
     fossil_fi_terminal_t *this_term;
     int                   rows;
@@ -35,6 +43,9 @@ typedef struct fossil_fi_screen {
     fossil_fi_cell_t     *front;   /* currently displayed */
     fossil_fi_cell_t     *back;    /* drawing target */
     bool                  dirty;    /* true when back differs from front */
+    fossil_fi_damage_t    damage;   /* pending changed-cell bounds */
+    uint32_t              refresh_interval_ms; /* 0 disables throttling */
+    uint64_t              last_refresh_ms; /* internal monotonic timestamp */
 } fossil_fi_screen_t;
 
 /**
@@ -63,6 +74,30 @@ int fossil_fi_screen_cells_equal(const fossil_fi_cell_t *a,
  *       every front/back pair matches. Invalid or unallocated screens are ignored.
  */
 void fossil_fi_screen_update_dirty(fossil_fi_screen_t *screen);
+
+/**
+ * @brief Add a rectangle to the screen's pending damage region.
+ * @param screen Screen whose damage bounds are updated.
+ * @param row Zero-based top row.
+ * @param col Zero-based left column.
+ * @param height Rectangle height in cells.
+ * @param width Rectangle width in cells.
+ * @return None.
+ * @note The rectangle is clipped to screen bounds and unioned with existing
+ *       damage. Non-positive dimensions and invalid screens are ignored.
+ */
+void fossil_fi_screen_damage(fossil_fi_screen_t *screen,
+                             int row, int col, int height, int width);
+
+/**
+ * @brief Set the minimum interval between screen refreshes.
+ * @param screen Screen whose refresh rate is configured.
+ * @param interval_ms Minimum interval in milliseconds; zero disables throttling.
+ * @return None.
+ * @note A throttled refresh defers presentation while retaining pending damage.
+ */
+void fossil_fi_screen_set_refresh_interval(fossil_fi_screen_t *screen,
+                                           uint32_t interval_ms);
 
 /**
  * @brief Validate row and column dimensions before allocation.
@@ -235,6 +270,27 @@ namespace fossil::fi {
          * @note Emits only changed cells and updates the front buffer.
          */
         int32_t refresh() { return fossil_fi_screen_refresh(&screen_); }
+
+        /**
+         * @brief Add a rectangular region to the pending redraw area.
+         * @param row Zero-based top row.
+         * @param col Zero-based left column.
+         * @param height Rectangle height in cells.
+         * @param width Rectangle width in cells.
+         * @return None.
+         */
+        void damage(int row, int col, int height, int width) {
+            fossil_fi_screen_damage(&screen_, row, col, height, width);
+        }
+
+        /**
+         * @brief Set an optional minimum interval between refreshes.
+         * @param interval_ms Interval in milliseconds; zero disables throttling.
+         * @return None.
+         */
+        void set_refresh_interval(uint32_t interval_ms) {
+            fossil_fi_screen_set_refresh_interval(&screen_, interval_ms);
+        }
 
         /**
          * @brief Get the current screen row count.

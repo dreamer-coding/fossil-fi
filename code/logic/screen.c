@@ -272,3 +272,44 @@ int32_t fossil_fi_screen_refresh(fossil_fi_screen_t *screen)
     update_dirty(screen);
     return 0;
 }
+
+void fossil_fi_screen_damage(fossil_fi_screen_t *screen,
+                             int row, int col, int height, int width)
+{
+    if (!screen || screen->rows <= 0 || screen->cols <= 0 ||
+        height <= 0 || width <= 0)
+        return;
+
+    /* Use a wider type so adding dimensions cannot overflow int. */
+    int64_t top = row;
+    int64_t left = col;
+    int64_t bottom = top + (int64_t)height;
+    int64_t right = left + (int64_t)width;
+
+    if (top < 0) top = 0;
+    if (left < 0) left = 0;
+    if (bottom > screen->rows) bottom = screen->rows;
+    if (right > screen->cols) right = screen->cols;
+    if (top >= bottom || left >= right) return;
+
+    if (!screen->damage.valid) {
+        screen->damage.top = (int)top;
+        screen->damage.left = (int)left;
+        screen->damage.bottom = (int)bottom;
+        screen->damage.right = (int)right;
+        screen->damage.valid = true;
+    } else {
+        if (top < screen->damage.top) screen->damage.top = (int)top;
+        if (left < screen->damage.left) screen->damage.left = (int)left;
+        if (bottom > screen->damage.bottom) screen->damage.bottom = (int)bottom;
+        if (right > screen->damage.right) screen->damage.right = (int)right;
+    }
+    screen->dirty = true;
+}
+
+void fossil_fi_screen_set_refresh_interval(fossil_fi_screen_t *screen,
+                                           uint32_t interval_ms)
+{
+    if (!screen) return;
+    screen->refresh_interval_ms = interval_ms;
+}
