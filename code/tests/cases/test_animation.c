@@ -195,11 +195,15 @@ FOSSIL_TEST(c_test_animation_group) {
 // Test: Monotonic delta helper clamps and updates the last timestamp.
 FOSSIL_TEST(c_test_animation_delta) {
     uint64_t last = 1000;
+    float delta;
 
-    ASSUME_ITS_EQUAL_I32((int32_t)fossil_fi_anim_delta_ms(1100, &last, 50.0f), 50);
+    delta = fossil_fi_anim_delta_ms(1100, &last, 50.0f);
+    ASSUME_ITS_EQUAL_I32((int32_t)delta, 50);
     ASSUME_ITS_EQUAL_U32(last, 1100);
-    ASSUME_ITS_EQUAL_I32((int32_t)fossil_fi_anim_delta_ms(1200, &last, 0.0f), 100);
-    ASSUME_ITS_EQUAL_I32((int32_t)fossil_fi_anim_delta_ms(1300, NULL, 50.0f), 0);
+    delta = fossil_fi_anim_delta_ms(1200, &last, 0.0f);
+    ASSUME_ITS_EQUAL_I32((int32_t)delta, 100);
+    delta = fossil_fi_anim_delta_ms(1300, NULL, 50.0f);
+    ASSUME_ITS_EQUAL_I32((int32_t)delta, 0);
 }
 
 // Test: Invalid animation and spinner inputs remain harmless.
