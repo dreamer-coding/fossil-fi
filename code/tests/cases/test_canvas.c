@@ -327,8 +327,8 @@ FOSSIL_TEST(c_test_canvas_draw_bevel) {
 
     fossil_fi_canvas_draw_bevel(&canvas, 0, 0, 3, 3, true, &style);
 
-    ASSUME_ITS_NOT_EQUAL_U32(back[0].codepoint, 0xDEAD);
-    ASSUME_ITS_NOT_EQUAL_U32(back[8].codepoint, 0xDEAD);
+    ASSUME_NOT_EQUAL_U32(back[0].codepoint, 0xDEAD);
+    ASSUME_NOT_EQUAL_U32(back[8].codepoint, 0xDEAD);
     ASSUME_ITS_EQUAL_I32(back[0].style.attrs, FOSSIL_FI_ATTR_BOLD);
     ASSUME_ITS_EQUAL_I32(back[8].style.attrs, FOSSIL_FI_ATTR_DIM);
 }
